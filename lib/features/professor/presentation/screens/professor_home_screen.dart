@@ -198,6 +198,10 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                   ),
                   onLessons: () =>
                       Navigator.pushNamed(context, AppRoutes.instructorLessons),
+                  onApprovals: () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.instructorLessonApprovals,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 LayoutBuilder(
@@ -359,11 +363,13 @@ class _DashboardActions extends StatelessWidget {
     required this.onStudents,
     required this.onAnalytics,
     required this.onLessons,
+    required this.onApprovals,
   });
 
   final VoidCallback onStudents;
   final VoidCallback onAnalytics;
   final VoidCallback onLessons;
+  final VoidCallback onApprovals;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -387,6 +393,12 @@ class _DashboardActions extends StatelessWidget {
           label: 'Browse teaching content',
           description: 'Lessons and learning activities',
           onTap: onLessons,
+        ),
+        _InstructorAction(
+          icon: Icons.verified_outlined,
+          label: 'Approve content',
+          description: 'Lessons and quizzes before publishing',
+          onTap: onApprovals,
         ),
       ];
       if (compact) {

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Quiz {
   const Quiz({
     required this.id,
@@ -15,6 +17,8 @@ class Quiz {
     this.errorFocus = 'concept',
     this.simulationId,
     this.shuffleQuestions = true,
+    this.lessonId,
+    this.createdAt,
   });
 
   final String id;
@@ -32,6 +36,11 @@ class Quiz {
   final String errorFocus;
   final String? simulationId;
   final bool shuffleQuestions;
+
+  /// Lesson this quiz assesses, when the admin linked one. Used to place the
+  /// quiz right after its lesson in the learning path.
+  final String? lessonId;
+  final DateTime? createdAt;
 
   factory Quiz.fromMap(
     String id,
@@ -68,6 +77,14 @@ class Quiz {
           ? null
           : _readString(map['simulationId']),
       shuffleQuestions: map['shuffleQuestions'] as bool? ?? true,
+      lessonId: _readString(map['lessonId']).isEmpty
+          ? null
+          : _readString(map['lessonId']),
+      createdAt: switch (map['createdAt']) {
+        final Timestamp value => value.toDate(),
+        final DateTime value => value,
+        _ => null,
+      },
     );
   }
 }

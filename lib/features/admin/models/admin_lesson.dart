@@ -1,4 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pseudocode_apk/features/admin/models/content_review.dart';
+
+export 'package:pseudocode_apk/features/admin/models/content_review.dart';
 
 class AdminLesson {
   const AdminLesson({
@@ -30,6 +33,11 @@ class AdminLesson {
     this.pseudocode = '',
     this.compilerValidated = false,
     this.compilerValidatedAt,
+    this.reviewStatus = ContentReviewStatus.draft,
+    this.reviewNote = '',
+    this.reviewedBy = '',
+    this.reviewedAt,
+    this.submittedForReviewAt,
   });
 
   final String id;
@@ -60,6 +68,40 @@ class AdminLesson {
   final String pseudocode;
   final bool compilerValidated;
   final DateTime? compilerValidatedAt;
+  final String reviewStatus;
+  final String reviewNote;
+  final String reviewedBy;
+  final DateTime? reviewedAt;
+  final DateTime? submittedForReviewAt;
+
+  bool get isApproved => reviewStatus == ContentReviewStatus.approved;
+  bool get isPendingReview => reviewStatus == ContentReviewStatus.pending;
+  bool get canSubmitForReview =>
+      isReadyToPublish &&
+      (reviewStatus == ContentReviewStatus.draft ||
+          reviewStatus == ContentReviewStatus.changesRequested);
+
+  /// Content is complete *and* an instructor approved it.
+  bool get canPublish => isReadyToPublish && isApproved;
+
+  /// Fields an instructor reviews. Changing any of them after approval sends
+  /// the lesson back for review.
+  Map<String, dynamic> get reviewedContent {
+    final map = toMap();
+    for (final key in const [
+      'isPublished',
+      'sortOrder',
+      'reviewStatus',
+      'reviewNote',
+      'reviewedBy',
+      'reviewedAt',
+      'submittedForReviewAt',
+      'compilerValidatedAt',
+    ]) {
+      map.remove(key);
+    }
+    return map;
+  }
 
   bool get hasAudience => audiencePrograms.isNotEmpty && yearLevels.isNotEmpty;
   bool get hasStructuredContent =>
@@ -122,6 +164,14 @@ class AdminLesson {
       pseudocode: map['pseudocode'] as String? ?? '',
       compilerValidated: map['compilerValidated'] as bool? ?? false,
       compilerValidatedAt: _toDateTime(map['compilerValidatedAt']),
+      reviewStatus: ContentReviewStatus.resolve(
+        map['reviewStatus'],
+        isPublished: map['isPublished'] as bool? ?? false,
+      ),
+      reviewNote: map['reviewNote'] as String? ?? '',
+      reviewedBy: map['reviewedBy'] as String? ?? '',
+      reviewedAt: _toDateTime(map['reviewedAt']),
+      submittedForReviewAt: _toDateTime(map['submittedForReviewAt']),
     );
   }
 
@@ -153,6 +203,9 @@ class AdminLesson {
       'compilerValidated': compilerValidated,
       if (compilerValidatedAt != null)
         'compilerValidatedAt': Timestamp.fromDate(compilerValidatedAt!),
+      'reviewStatus': reviewStatus,
+      'reviewNote': reviewNote,
+      'reviewedBy': reviewedBy,
     };
   }
 
@@ -185,6 +238,11 @@ class AdminLesson {
     String? pseudocode,
     bool? compilerValidated,
     DateTime? compilerValidatedAt,
+    String? reviewStatus,
+    String? reviewNote,
+    String? reviewedBy,
+    DateTime? reviewedAt,
+    DateTime? submittedForReviewAt,
   }) {
     return AdminLesson(
       id: id ?? this.id,
@@ -215,6 +273,11 @@ class AdminLesson {
       pseudocode: pseudocode ?? this.pseudocode,
       compilerValidated: compilerValidated ?? this.compilerValidated,
       compilerValidatedAt: compilerValidatedAt ?? this.compilerValidatedAt,
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      reviewNote: reviewNote ?? this.reviewNote,
+      reviewedBy: reviewedBy ?? this.reviewedBy,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
+      submittedForReviewAt: submittedForReviewAt ?? this.submittedForReviewAt,
     );
   }
 

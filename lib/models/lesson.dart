@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Lesson {
   const Lesson({
     required this.id,
@@ -24,6 +26,7 @@ class Lesson {
     this.algorithmSteps = const [],
     this.pseudocode = '',
     this.compilerValidated = false,
+    this.createdAt,
   });
 
   final String id;
@@ -53,6 +56,7 @@ class Lesson {
   final List<String> algorithmSteps;
   final String pseudocode;
   final bool compilerValidated;
+  final DateTime? createdAt;
 
   factory Lesson.fromMap(String id, Map<String, dynamic> map) {
     return Lesson(
@@ -83,6 +87,7 @@ class Lesson {
       algorithmSteps: _readStringList(map['algorithmSteps']),
       pseudocode: _readString(map['pseudocode']),
       compilerValidated: map['compilerValidated'] as bool? ?? false,
+      createdAt: _readDate(map['createdAt']),
     );
   }
 }
@@ -153,6 +158,12 @@ String _readString(Object? value, {String fallback = ''}) {
     return value;
   }
   return fallback;
+}
+
+DateTime? _readDate(Object? value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is DateTime) return value;
+  return null;
 }
 
 int? _readInt(Object? value) {

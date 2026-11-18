@@ -12,6 +12,7 @@ import 'package:pseudocode_apk/features/admin/models/admin_settings.dart';
 import 'package:pseudocode_apk/features/admin/models/admin_simulation.dart';
 import 'package:pseudocode_apk/features/admin/models/admin_student_analytics.dart';
 import 'package:pseudocode_apk/features/admin/models/admin_student_profile.dart';
+import 'package:pseudocode_apk/services/curriculum_order.dart';
 import 'package:pseudocode_apk/services/firestore_service.dart';
 
 /// All admin CRUD operations. Wraps [FirestoreService] for shared references
@@ -221,8 +222,60 @@ class AdminFirestoreService {
   // ══════════════════════════════════════════════════════════════════════════
 
   Future<List<AdminLesson>> fetchLessons() async {
-    final snap = await _fs.lessonsCollection().orderBy('sortOrder').get();
-    return snap.docs.map((d) => AdminLesson.fromMap(d.id, d.data())).toList();
+    final snap = await _fs.lessonsCollection().get();
+    final lessons = snap.docs
+        .map((d) => AdminLesson.fromMap(d.id, d.data()))
+        .toList();
+    CurriculumKey.sort(lessons, adminLessonCurriculumKey);
+    return lessons;
+  }
+
+  static CurriculumKey adminLessonCurriculumKey(AdminLesson lesson) =>
+      CurriculumKey(
+        language: lesson.language,
+        sortOrder: lesson.sortOrder,
+        difficulty: lesson.difficulty,
+        createdAt: lesson.createdAt,
+        title: lesson.title,
+        id: lesson.id,
+      );
+
+  /// Writes new `sortOrder` values ({lessonId: order}) in batches. Only the
+  /// order changes, so no revision snapshot is taken.
+  Future<void> updateLessonOrder(Map<String, int> orders) async {
+    final entries = orders.entries.toList();
+    for (var offset = 0; offset < entries.length; offset += 450) {
+      final batch = _db.batch();
+      for (final entry in entries.skip(offset).take(450)) {
+        batch.update(_fs.lessonDocument(entry.key), {
+          'sortOrder': entry.value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  }
+
+  /// Sends lessons to the instructor review queue.
+  Future<void> submitLessonsForReview(List<String> lessonIds) =>
+      _submitForReview('lessons', lessonIds);
+
+  /// Sends quizzes to the instructor review queue.
+  Future<void> submitQuizzesForReview(List<String> quizIds) =>
+      _submitForReview('quizzes', quizIds);
+
+  Future<void> _submitForReview(String collection, List<String> ids) async {
+    for (var offset = 0; offset < ids.length; offset += 450) {
+      final batch = _db.batch();
+      for (final id in ids.skip(offset).take(450)) {
+        batch.update(_db.collection(collection).doc(id), {
+          'reviewStatus': ContentReviewStatus.pending,
+          'submittedForReviewAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
   }
 
   Future<void> createLesson(AdminLesson lesson) async {

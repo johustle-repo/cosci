@@ -1,4 +1,5 @@
 import 'package:pseudocode_apk/models/lesson.dart';
+import 'package:pseudocode_apk/services/curriculum_order.dart';
 import 'package:pseudocode_apk/services/firestore_service.dart';
 import 'package:pseudocode_apk/services/lesson_language_policy.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -34,10 +35,19 @@ class LessonService {
         )
         .toList();
 
-    lessons.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    CurriculumKey.sort(lessons, lessonCurriculumKey);
 
     return lessons;
   }
+
+  static CurriculumKey lessonCurriculumKey(Lesson lesson) => CurriculumKey(
+    language: lesson.language,
+    sortOrder: lesson.sortOrder,
+    difficulty: lesson.difficulty,
+    createdAt: lesson.createdAt,
+    title: lesson.title,
+    id: lesson.id,
+  );
 
   Future<Set<String>> fetchCompletedLessonIds() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;

@@ -35,6 +35,7 @@ import 'package:pseudocode_apk/features/lessons/presentation/screens/lessons_scr
 import 'package:pseudocode_apk/models/lesson.dart';
 import 'package:pseudocode_apk/features/professor/presentation/screens/professor_home_screen.dart';
 import 'package:pseudocode_apk/features/professor/presentation/screens/instructor_content_screen.dart';
+import 'package:pseudocode_apk/features/professor/presentation/screens/instructor_lesson_approval_screen.dart';
 import 'package:pseudocode_apk/features/professor/presentation/screens/instructor_students_screen.dart';
 import 'package:pseudocode_apk/features/progress_tracking/presentation/screens/progress_tracking_screen.dart';
 import 'package:pseudocode_apk/features/puzzles/presentation/screens/puzzles_screen.dart';
@@ -90,6 +91,14 @@ class AppRouter {
           const AuthGuard(
             allowedRole: 'instructor',
             child: InstructorLessonLibraryScreen(),
+          ),
+          settings,
+        );
+      case AppRoutes.instructorLessonApprovals:
+        return _build(
+          const AuthGuard(
+            allowedRole: 'instructor',
+            child: InstructorLessonApprovalScreen(),
           ),
           settings,
         );

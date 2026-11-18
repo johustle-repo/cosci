@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/scheduler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pseudocode_apk/features/admin/utils/admin_error_message.dart';
@@ -174,6 +176,17 @@ class AdminQuizzesProvider extends ChangeNotifier {
     _isSaving = true;
     _notifySafely();
     try {
+      final previous = _quizzes.where((item) => item.id == quiz.id).firstOrNull;
+      quiz = reviewStateAfterEdit(previous, quiz);
+      // A quiz that is already live stays live while an edit is re-reviewed;
+      // only a first publish needs the approval.
+      if (quiz.isPublished &&
+          !quiz.isApproved &&
+          !(previous?.isPublished ?? false)) {
+        throw StateError(
+          'An instructor must approve this quiz before it can be published.',
+        );
+      }
       if (quiz.isPublished) {
         if (!quiz.isReadyToPublish) {
           throw StateError('Complete all quiz requirements before publishing.');
@@ -192,6 +205,11 @@ class AdminQuizzesProvider extends ChangeNotifier {
         }
       }
       await _service!.updateQuiz(quiz);
+      if (previous != null &&
+          !previous.isPendingReview &&
+          quiz.isPendingReview) {
+        await _service!.submitQuizzesForReview([quiz.id]);
+      }
       await _logger?.logUpdate(
         'quizzes',
         'Updated quiz: ${quiz.title}',
@@ -232,20 +250,15 @@ class AdminQuizzesProvider extends ChangeNotifier {
           'Complete the title, topic, language, focus, audience, year level, passing score, and attempt limit before publishing.',
         );
       }
-      if (isPublished) {
-        final questions = await _service!.fetchQuizQuestions(id);
-        if (questions.isEmpty ||
-            questions.any(
-              (q) =>
-                  q.questionText.trim().isEmpty ||
-                  q.options.length < 2 ||
-                  q.correctAnswer.trim().isEmpty ||
-                  !q.options.contains(q.correctAnswer),
-            )) {
-          throw StateError(
-            'Add valid questions and secure answer keys before publishing.',
-          );
-        }
+      if (isPublished && !quiz!.isApproved) {
+        throw StateError(
+          'An instructor must approve "${quiz.title}" before it can be published.',
+        );
+      }
+      if (isPublished && !await _hasValidQuestions(id)) {
+        throw StateError(
+          'Add valid questions and secure answer keys before publishing.',
+        );
       }
       await _service!.toggleQuizPublished(id, isPublished);
       final idx = _quizzes.indexWhere((q) => q.id == id);
@@ -263,6 +276,7 @@ class AdminQuizzesProvider extends ChangeNotifier {
     if (_service == null) return false;
     try {
       await _service!.saveQuizQuestion(quizId, question);
+      await _reopenReviewAfterQuestionChange(quizId);
       await loadQuestions(quizId);
       return true;
     } catch (e) {
@@ -276,6 +290,7 @@ class AdminQuizzesProvider extends ChangeNotifier {
     if (_service == null) return false;
     try {
       await _service!.deleteQuizQuestion(quizId, questionId);
+      await _reopenReviewAfterQuestionChange(quizId);
       _questions.removeWhere((q) => q.id == questionId);
       _notifySafely();
       return true;
@@ -284,6 +299,102 @@ class AdminQuizzesProvider extends ChangeNotifier {
       _notifySafely();
       return false;
     }
+  }
+
+  /// Sends a quiz to the instructor review queue. The quiz settings must be
+  /// complete and every question must have a valid answer key.
+  Future<bool> submitForReview(AdminQuiz quiz) async {
+    if (_service == null) return false;
+    try {
+      if (!quiz.canSubmitForReview) {
+        throw StateError(
+          quiz.isPendingReview
+              ? 'This quiz is already waiting for instructor approval.'
+              : quiz.isApproved
+              ? 'This quiz is already approved.'
+              : 'Complete ${quiz.readinessIssues.join(', ')} before sending for approval.',
+        );
+      }
+      if (!await _hasValidQuestions(quiz.id)) {
+        throw StateError(
+          'Add valid questions with answer keys before sending for approval.',
+        );
+      }
+      await _service!.submitQuizzesForReview([quiz.id]);
+      await _logger?.logUpdate(
+        'quizzes',
+        'Submitted quiz for instructor review: ${quiz.title}',
+        id: quiz.id,
+      );
+      _replace(
+        quiz.id,
+        (item) => item.copyWith(
+          reviewStatus: ContentReviewStatus.pending,
+          submittedForReviewAt: DateTime.now(),
+        ),
+      );
+      return true;
+    } catch (e) {
+      _error = adminErrorMessage(e);
+      _notifySafely();
+      return false;
+    }
+  }
+
+  Future<bool> _hasValidQuestions(String quizId) async {
+    final questions = await _service!.fetchQuizQuestions(quizId);
+    return questions.isNotEmpty &&
+        !questions.any(
+          (q) =>
+              q.questionText.trim().isEmpty ||
+              q.options.length < 2 ||
+              q.correctAnswer.trim().isEmpty ||
+              !q.options.contains(q.correctAnswer),
+        );
+  }
+
+  /// Questions are part of what the instructor approved, so changing one
+  /// sends an approved quiz back for review.
+  Future<void> _reopenReviewAfterQuestionChange(String quizId) async {
+    final quiz = _quizzes.where((item) => item.id == quizId).firstOrNull;
+    if (quiz == null || !quiz.isApproved) return;
+    await _service!.submitQuizzesForReview([quizId]);
+    _replace(
+      quizId,
+      (item) => item.copyWith(
+        reviewStatus: ContentReviewStatus.pending,
+        submittedForReviewAt: DateTime.now(),
+      ),
+    );
+  }
+
+  void _replace(String id, AdminQuiz Function(AdminQuiz) update) {
+    final index = _quizzes.indexWhere((item) => item.id == id);
+    if (index == -1) return;
+    _quizzes[index] = update(_quizzes[index]);
+    if (_selectedQuiz?.id == id) _selectedQuiz = _quizzes[index];
+    _notifySafely();
+  }
+
+  /// Review fields for an edited quiz. Unchanged settings keep the review
+  /// decision; changing reviewed settings after approval sends the quiz back
+  /// to the instructor queue.
+  static AdminQuiz reviewStateAfterEdit(AdminQuiz? previous, AdminQuiz edited) {
+    if (previous == null) return edited;
+    final kept = edited.copyWith(
+      reviewStatus: previous.reviewStatus,
+      reviewNote: previous.reviewNote,
+      reviewedBy: previous.reviewedBy,
+      reviewedAt: previous.reviewedAt,
+      submittedForReviewAt: previous.submittedForReviewAt,
+    );
+    final changed =
+        jsonEncode(previous.reviewedContent) !=
+        jsonEncode(kept.reviewedContent);
+    if (changed && previous.isApproved) {
+      return kept.copyWith(reviewStatus: ContentReviewStatus.pending);
+    }
+    return kept;
   }
 
   void clearError() {

@@ -78,6 +78,11 @@ class AppDrawer extends StatelessWidget {
               icon: Icons.analytics_rounded,
             ),
             _DrawerDestination(
+              title: 'Content Approvals',
+              routeName: AppRoutes.instructorLessonApprovals,
+              icon: Icons.verified_outlined,
+            ),
+            _DrawerDestination(
               title: 'Lesson Library',
               routeName: AppRoutes.instructorLessons,
               icon: Icons.auto_stories_rounded,

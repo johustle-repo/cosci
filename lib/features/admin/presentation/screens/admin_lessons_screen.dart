@@ -8,6 +8,7 @@ import 'package:pseudocode_apk/features/admin/presentation/layout/admin_shell.da
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_confirm_dialog.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_table_surface.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_content_preview_dialog.dart';
+import 'package:pseudocode_apk/features/admin/presentation/widgets/review_status_badge.dart';
 import 'package:pseudocode_apk/features/admin/providers/admin_lessons_provider.dart';
 import 'package:pseudocode_apk/features/admin/providers/admin_settings_provider.dart';
 import 'package:pseudocode_apk/providers/simulation_provider.dart';
@@ -63,6 +64,10 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
               'Draft' => !l.isPublished,
               'Needs review' => !l.isReadyToPublish,
               'Ready' => l.isReadyToPublish,
+              'Pending approval' => l.isPendingReview,
+              'Approved' => l.isApproved,
+              'Changes requested' =>
+                l.reviewStatus == ContentReviewStatus.changesRequested,
               _ => true,
             };
             return matchesSearch &&
@@ -81,6 +86,7 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
                     .where((l) => l.isPublished)
                     .length,
                 onNew: () => _showForm(context, provider),
+                onArrange: () => _arrange(context, provider),
                 onSyllabus: () => Navigator.pushNamed(
                   context,
                   AppRoutes.adminLessonGenerator,
@@ -121,6 +127,9 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
                           'Draft',
                           'Ready',
                           'Needs review',
+                          'Pending approval',
+                          'Approved',
+                          'Changes requested',
                         ],
                         onChanged: (v) => setState(() => _statusFilter = v),
                       ),
@@ -175,6 +184,37 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
     );
   }
 
+  Future<void> _arrange(
+    BuildContext context,
+    AdminLessonsProvider provider,
+  ) async {
+    final confirmed = await showAdminConfirmDialog(
+      context,
+      title: 'Fix lesson order',
+      message:
+          'Renumber every language path as 1, 2, 3, ... in the order shown '
+          '(syllabus order, then Easy, Medium, Hard, then upload date). '
+          'Duplicate and missing order numbers are removed. Lesson content '
+          'is not changed.',
+      confirmLabel: 'Fix order',
+      confirmColor: _blue,
+    );
+    if (!confirmed || !context.mounted) return;
+    final changed = await provider.arrangeLessons();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          provider.error ??
+              (changed == 0
+                  ? 'Lesson order is already clean.'
+                  : 'Reordered $changed lesson${changed == 1 ? '' : 's'}.'),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   void _previewLesson(BuildContext context, AdminLesson lesson) {
     showAdminContentPreview(
       context,
@@ -185,12 +225,16 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
         'Language': lesson.language,
         'Difficulty': lesson.difficulty,
         'Status': lesson.isPublished ? 'Published' : 'Draft',
+        'Instructor review': ContentReviewStatus.label(lesson.reviewStatus),
+        if (lesson.reviewedBy.isNotEmpty) 'Reviewed by': lesson.reviewedBy,
         'Audience': [
           ...lesson.audiencePrograms,
           ...lesson.yearLevels,
         ].join(', '),
       },
       sections: [
+        if (lesson.reviewNote.trim().isNotEmpty)
+          AdminPreviewSection('Instructor notes', lesson.reviewNote),
         AdminPreviewSection('Description', lesson.description),
         AdminPreviewSection('Learning objective', lesson.learningObjective),
         AdminPreviewSection('Introduction', lesson.introduction),
@@ -441,11 +485,13 @@ class _PageHeader extends StatelessWidget {
     required this.count,
     required this.publishedCount,
     required this.onNew,
+    required this.onArrange,
     required this.onSyllabus,
   });
   final int count;
   final int publishedCount;
   final VoidCallback onNew;
+  final VoidCallback onArrange;
   final VoidCallback onSyllabus;
 
   @override
@@ -510,6 +556,11 @@ class _PageHeader extends StatelessWidget {
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Manual lesson'),
             ),
+            OutlinedButton.icon(
+              onPressed: onArrange,
+              icon: const Icon(Icons.format_list_numbered_rounded, size: 18),
+              label: const Text('Fix lesson order'),
+            ),
           ],
         );
         if (compact) {
@@ -566,7 +617,24 @@ class _LanguageLessonGroups extends StatelessWidget {
     return Column(
       children: [
         for (final group in groups) ...[
-          _LanguageGroupHeader(language: group.key, lessons: group.value),
+          _LanguageGroupHeader(
+            language: group.key,
+            lessons: group.value,
+            onSubmitReady: () async {
+              final sent = await provider.submitForReview(group.value);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    sent == 0
+                        ? 'No complete drafts to send. Finish the lesson requirements first.'
+                        : 'Sent $sent lesson${sent == 1 ? '' : 's'} to instructors for approval.',
+                  ),
+                  duration: const Duration(seconds: 3),
+                ),
+              );
+            },
+          ),
           const SizedBox(height: 10),
           _LessonsTable(
             lessons: group.value,
@@ -584,10 +652,15 @@ class _LanguageLessonGroups extends StatelessWidget {
 }
 
 class _LanguageGroupHeader extends StatelessWidget {
-  const _LanguageGroupHeader({required this.language, required this.lessons});
+  const _LanguageGroupHeader({
+    required this.language,
+    required this.lessons,
+    required this.onSubmitReady,
+  });
 
   final String language;
   final List<AdminLesson> lessons;
+  final VoidCallback onSubmitReady;
 
   @override
   Widget build(BuildContext context) {
@@ -641,13 +714,24 @@ class _LanguageGroupHeader extends StatelessWidget {
             ),
           ),
           Text(
-            '${lessons.where((lesson) => lesson.isReadyToPublish).length} ready',
+            '${lessons.where((lesson) => lesson.isPendingReview).length} pending · '
+            '${lessons.where((lesson) => lesson.isApproved).length} approved',
             style: TextStyle(
               color: color,
               fontWeight: FontWeight.w800,
               fontSize: 12,
             ),
           ),
+          if (lessons.any((lesson) => lesson.canSubmitForReview)) ...[
+            const SizedBox(width: 12),
+            TextButton.icon(
+              onPressed: onSubmitReady,
+              icon: const Icon(Icons.send_rounded, size: 16),
+              label: Text(
+                'Send ${lessons.where((lesson) => lesson.canSubmitForReview).length} for approval',
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -780,7 +864,7 @@ class _LessonsTable extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
       child: AdminTableSurface(
-        minWidth: 1410,
+        minWidth: 1600,
         child: Column(
           children: [
             // Table header row
@@ -798,9 +882,10 @@ class _LessonsTable extends StatelessWidget {
                   SizedBox(width: 120, child: _H('Focus')),
                   SizedBox(width: 100, child: _H('Readiness')),
                   SizedBox(width: 90, child: _H('Completed')),
-                  SizedBox(width: 60, child: _H('Order', center: true)),
+                  SizedBox(width: 96, child: _H('Order', center: true)),
+                  SizedBox(width: 140, child: _H('Instructor review')),
                   SizedBox(width: 104, child: _H('Status', center: true)),
-                  SizedBox(width: 176, child: _H('Actions', center: true)),
+                  SizedBox(width: 210, child: _H('Actions', center: true)),
                 ],
               ),
             ),
@@ -811,9 +896,32 @@ class _LessonsTable extends StatelessWidget {
               final i = entry.key;
               final l = entry.value;
               final isLast = i == lessons.length - 1;
+              final track = provider.trackLessons(l.language);
+              final position = track.indexWhere((item) => item.id == l.id);
               return _LessonRow(
                 lesson: l,
                 isLast: isLast,
+                onMoveUp: position > 0
+                    ? () => provider.moveLesson(l, -1)
+                    : null,
+                onMoveDown: position != -1 && position < track.length - 1
+                    ? () => provider.moveLesson(l, 1)
+                    : null,
+                onSubmitReview: () async {
+                  final sent = await provider.submitForReview([l]);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        sent == 1
+                            ? 'Sent "${l.title}" to instructors for approval.'
+                            : provider.error ??
+                                  'Complete the lesson requirements before sending it for approval.',
+                      ),
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                },
                 onEdit: () => onEdit(l),
                 onView: () => onView(l),
                 onHistory: () => onHistory(l),
@@ -868,9 +976,15 @@ class _LessonRow extends StatelessWidget {
     required this.completionCount,
     required this.onToggle,
     required this.onDelete,
+    required this.onSubmitReview,
+    this.onMoveUp,
+    this.onMoveDown,
   });
   final AdminLesson lesson;
   final bool isLast;
+  final VoidCallback onSubmitReview;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
   final VoidCallback onEdit;
   final VoidCallback onView;
   final VoidCallback onHistory;
@@ -1001,11 +1115,46 @@ class _LessonRow extends StatelessWidget {
 
               // Order
               SizedBox(
-                width: 60,
-                child: Text(
-                  '${lesson.sortOrder}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: _textSub),
+                width: 96,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _OrderArrow(
+                      icon: Icons.arrow_upward_rounded,
+                      tooltip: 'Move up',
+                      onTap: onMoveUp,
+                    ),
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${lesson.sortOrder}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _textMain,
+                        ),
+                      ),
+                    ),
+                    _OrderArrow(
+                      icon: Icons.arrow_downward_rounded,
+                      tooltip: 'Move down',
+                      onTap: onMoveDown,
+                    ),
+                  ],
+                ),
+              ),
+
+              // Instructor review
+              SizedBox(
+                width: 140,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ReviewStatusBadge(
+                    status: lesson.reviewStatus,
+                    reviewedBy: lesson.reviewedBy,
+                    note: lesson.reviewNote,
+                  ),
                 ),
               ),
 
@@ -1019,7 +1168,7 @@ class _LessonRow extends StatelessWidget {
 
               // Actions
               SizedBox(
-                width: 176,
+                width: 210,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -1038,16 +1187,35 @@ class _LessonRow extends StatelessWidget {
                           ? const Color(0xFFD97706)
                           : const Color(0xFF059669),
                       tooltip: lesson.isPublished ? 'Unpublish' : 'Publish',
-                      onTap: !lesson.isPublished && !lesson.isReadyToPublish
+                      onTap: !lesson.isPublished && !lesson.canPublish
                           ? () => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Complete the lesson requirements before publishing.',
+                                  !lesson.isReadyToPublish
+                                      ? 'Complete the lesson requirements before publishing.'
+                                      : lesson.isPendingReview
+                                      ? 'Waiting for instructor approval before publishing.'
+                                      : 'Send this lesson for instructor approval before publishing.',
                                 ),
-                                duration: Duration(seconds: 3),
+                                duration: const Duration(seconds: 3),
                               ),
                             )
                           : onToggle,
+                    ),
+                    const SizedBox(width: 4),
+                    _ActionBtn(
+                      icon: Icons.send_rounded,
+                      color: lesson.canSubmitForReview
+                          ? const Color(0xFF0369A1)
+                          : const Color(0xFFCBD5E1),
+                      tooltip: lesson.canSubmitForReview
+                          ? 'Send for instructor approval'
+                          : lesson.isPendingReview
+                          ? 'Already waiting for approval'
+                          : lesson.isApproved
+                          ? 'Already approved'
+                          : 'Complete the lesson before sending for approval',
+                      onTap: lesson.canSubmitForReview ? onSubmitReview : () {},
                     ),
                     const SizedBox(width: 4),
                     _ActionBtn(
@@ -1168,6 +1336,30 @@ class _StatusBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+class _OrderArrow extends StatelessWidget {
+  const _OrderArrow({required this.icon, required this.tooltip, this.onTap});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Icon(
+          icon,
+          size: 15,
+          color: onTap == null ? const Color(0xFFCBD5E1) : _blue,
+        ),
+      ),
+    ),
+  );
 }
 
 class _ActionBtn extends StatelessWidget {
@@ -2242,8 +2434,11 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
                               children: [
                                 Switch(
                                   value: _isPublished,
-                                  onChanged: (v) =>
-                                      setState(() => _isPublished = v),
+                                  onChanged:
+                                      _isPublished ||
+                                          (widget.existing?.isApproved ?? false)
+                                      ? (v) => setState(() => _isPublished = v)
+                                      : null,
                                   activeThumbColor: const Color(0xFF059669),
                                 ),
                                 const SizedBox(width: 8),
@@ -2259,8 +2454,12 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
                                             : _textSub,
                                       ),
                                     ),
-                                    const Text(
-                                      'Visible to students',
+                                    Text(
+                                      _isPublished ||
+                                              (widget.existing?.isApproved ??
+                                                  false)
+                                          ? 'Visible to students'
+                                          : 'Needs instructor approval first',
                                       style: TextStyle(
                                         fontSize: 11,
                                         color: _textSub,

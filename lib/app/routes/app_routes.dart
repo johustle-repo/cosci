@@ -10,6 +10,8 @@ class AppRoutes {
   static const String dashboard = '/dashboard';
   static const String professorHome = '/professor-home';
   static const String instructorLessons = '/instructor/lessons';
+  static const String instructorLessonApprovals =
+      '/instructor/lesson-approvals';
   static const String instructorSimulations = '/instructor/simulations';
   static const String instructorQuizzes = '/instructor/quizzes';
   static const String instructorPuzzles = '/instructor/puzzles';

@@ -1,4 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pseudocode_apk/features/admin/models/content_review.dart';
+
+export 'package:pseudocode_apk/features/admin/models/content_review.dart';
 
 class AdminQuizQuestion {
   const AdminQuizQuestion({
@@ -74,6 +77,11 @@ class AdminQuiz {
     this.attemptLimit = 3,
     this.simulationId,
     this.shuffleQuestions = true,
+    this.reviewStatus = ContentReviewStatus.draft,
+    this.reviewNote = '',
+    this.reviewedBy = '',
+    this.reviewedAt,
+    this.submittedForReviewAt,
   });
 
   final String id;
@@ -94,6 +102,36 @@ class AdminQuiz {
   final int attemptLimit;
   final String? simulationId;
   final bool shuffleQuestions;
+  final String reviewStatus;
+  final String reviewNote;
+  final String reviewedBy;
+  final DateTime? reviewedAt;
+  final DateTime? submittedForReviewAt;
+
+  bool get isApproved => reviewStatus == ContentReviewStatus.approved;
+  bool get isPendingReview => reviewStatus == ContentReviewStatus.pending;
+  bool get canSubmitForReview =>
+      isReadyToPublish &&
+      (reviewStatus == ContentReviewStatus.draft ||
+          reviewStatus == ContentReviewStatus.changesRequested);
+
+  /// Settings complete *and* an instructor approved the quiz.
+  bool get canPublish => isReadyToPublish && isApproved;
+
+  /// Quiz settings an instructor reviews (questions are tracked separately).
+  /// Changing any of them after approval sends the quiz back for review.
+  Map<String, dynamic> get reviewedContent {
+    final map = toMap();
+    for (final key in const [
+      'isPublished',
+      'reviewStatus',
+      'reviewNote',
+      'reviewedBy',
+    ]) {
+      map.remove(key);
+    }
+    return map;
+  }
 
   bool get isReadyToPublish =>
       title.trim().isNotEmpty &&
@@ -144,6 +182,14 @@ class AdminQuiz {
       attemptLimit: (map['attemptLimit'] as num?)?.toInt() ?? 3,
       simulationId: map['simulationId'] as String?,
       shuffleQuestions: map['shuffleQuestions'] as bool? ?? true,
+      reviewStatus: ContentReviewStatus.resolve(
+        map['reviewStatus'],
+        isPublished: map['isPublished'] as bool? ?? false,
+      ),
+      reviewNote: map['reviewNote'] as String? ?? '',
+      reviewedBy: map['reviewedBy'] as String? ?? '',
+      reviewedAt: _toDateTime(map['reviewedAt']),
+      submittedForReviewAt: _toDateTime(map['submittedForReviewAt']),
     );
   }
 
@@ -162,6 +208,9 @@ class AdminQuiz {
     'attemptLimit': attemptLimit,
     if (simulationId != null) 'simulationId': simulationId,
     'shuffleQuestions': shuffleQuestions,
+    'reviewStatus': reviewStatus,
+    'reviewNote': reviewNote,
+    'reviewedBy': reviewedBy,
   };
 
   AdminQuiz copyWith({
@@ -180,6 +229,11 @@ class AdminQuiz {
     int? attemptLimit,
     String? simulationId,
     bool? shuffleQuestions,
+    String? reviewStatus,
+    String? reviewNote,
+    String? reviewedBy,
+    DateTime? reviewedAt,
+    DateTime? submittedForReviewAt,
   }) {
     return AdminQuiz(
       id: id,
@@ -200,6 +254,11 @@ class AdminQuiz {
       attemptLimit: attemptLimit ?? this.attemptLimit,
       simulationId: simulationId ?? this.simulationId,
       shuffleQuestions: shuffleQuestions ?? this.shuffleQuestions,
+      reviewStatus: reviewStatus ?? this.reviewStatus,
+      reviewNote: reviewNote ?? this.reviewNote,
+      reviewedBy: reviewedBy ?? this.reviewedBy,
+      reviewedAt: reviewedAt ?? this.reviewedAt,
+      submittedForReviewAt: submittedForReviewAt ?? this.submittedForReviewAt,
     );
   }
 

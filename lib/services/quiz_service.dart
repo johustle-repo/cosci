@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pseudocode_apk/models/quiz.dart';
 import 'package:pseudocode_apk/models/quiz_question.dart';
+import 'package:pseudocode_apk/services/curriculum_order.dart';
 import 'package:pseudocode_apk/services/firestore_service.dart';
+import 'package:pseudocode_apk/services/language_tracks.dart';
 import 'package:pseudocode_apk/services/lesson_language_policy.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:convert';
@@ -34,6 +36,21 @@ class QuizAttemptSummary {
   final bool passed;
   final int attemptNumber;
   final DateTime? createdAt;
+}
+
+/// Where a lesson sits in its language path; used to order quizzes.
+class LessonPosition {
+  const LessonPosition({
+    required this.id,
+    required this.language,
+    required this.sortOrder,
+    this.topic = '',
+  });
+
+  final String id;
+  final String language;
+  final int sortOrder;
+  final String topic;
 }
 
 class QuizService {
@@ -85,15 +102,68 @@ class QuizService {
           }),
     );
 
-    quizzes.sort((a, b) {
-      final order = a.sortOrder.compareTo(b.sortOrder);
-      if (order != 0) {
-        return order;
-      }
-      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
-    });
+    final lessonsSnapshot = await _firestoreService.lessonsCollection().get();
+    return orderQuizzes(quizzes, [
+      for (final doc in lessonsSnapshot.docs)
+        LessonPosition(
+          id: doc.id,
+          language: doc.data()['language'] as String? ?? 'C++',
+          sortOrder: (doc.data()['sortOrder'] as num?)?.toInt() ?? 0,
+          topic: doc.data()['topic'] as String? ?? '',
+        ),
+    ]);
+  }
 
-    return quizzes;
+  /// Puts quizzes in learning-path order. A quiz linked to a lesson (by
+  /// `lessonId`, or else by sharing its topic in the same language) takes
+  /// that lesson's position, so it unlocks right after the lesson it
+  /// assesses. Quizzes with no lesson follow, by their own `sortOrder`.
+  /// Quiz documents rarely carry a `sortOrder`, which is why sorting by it
+  /// alone left quizzes in alphabetical order.
+  static List<Quiz> orderQuizzes(
+    List<Quiz> quizzes,
+    List<LessonPosition> lessons,
+  ) {
+    const unlinked = 1 << 20;
+    final byId = {for (final lesson in lessons) lesson.id: lesson};
+    final byTopic = <String, int>{};
+    for (final lesson in lessons) {
+      final topic = lesson.topic.trim().toLowerCase();
+      if (topic.isEmpty) continue;
+      final key = '${LanguageTracks.normalize(lesson.language)}|$topic';
+      final current = byTopic[key];
+      if (current == null || lesson.sortOrder < current) {
+        byTopic[key] = lesson.sortOrder;
+      }
+    }
+
+    int position(Quiz quiz) {
+      final linked = byId[quiz.lessonId];
+      if (linked != null &&
+          LanguageTracks.normalize(linked.language) ==
+              LanguageTracks.normalize(quiz.language)) {
+        return linked.sortOrder;
+      }
+      final topic = quiz.topic.trim().toLowerCase();
+      final byTopicOrder =
+          byTopic['${LanguageTracks.normalize(quiz.language)}|$topic'];
+      if (topic.isNotEmpty && byTopicOrder != null) return byTopicOrder;
+      return unlinked + quiz.sortOrder;
+    }
+
+    final ordered = [...quizzes];
+    CurriculumKey.sort(
+      ordered,
+      (quiz) => CurriculumKey(
+        language: quiz.language,
+        sortOrder: position(quiz),
+        difficulty: quiz.difficulty,
+        createdAt: quiz.createdAt,
+        title: quiz.title,
+        id: quiz.id,
+      ),
+    );
+    return ordered;
   }
 
   bool _cppOnly(String? role, String? year) =>

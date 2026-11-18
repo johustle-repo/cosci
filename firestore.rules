@@ -79,8 +79,11 @@ service cloud.firestore {
     match /simulation_private_tests/{simulationId} {
       allow read, write: if admin();
     }
+    // Instructors read answer keys to validate quizzes before approval.
+    // Students never can.
     match /quiz_answer_keys/{quizId}/{document=**} {
-      allow read, write: if admin();
+      allow read: if admin() || instructor();
+      allow write: if admin();
     }
     match /quiz_attempts/{attemptId} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid || staff();
@@ -98,6 +101,30 @@ service cloud.firestore {
     // this collection with the Admin SDK and so bypasses these rules).
     match /ccs_masterlist/{studentNumber} {
       allow read, write: if admin();
+    }
+    // Content approval: an instructor may record a decision on a lesson or
+    // quiz that the admin sent for review. Only the review fields can
+    // change, so an instructor can never edit content or publish. (Admin
+    // writes are covered by the generic content rule below.)
+    function validReviewDecision() {
+      return instructor() &&
+        resource.data.get('reviewStatus', '') == 'pending_review' &&
+        request.resource.data.reviewStatus in ['approved', 'changes_requested'] &&
+        request.resource.data.reviewedByUid == request.auth.uid &&
+        request.resource.data.reviewNote is string &&
+        request.resource.data.reviewNote.size() <= 4000 &&
+        (request.resource.data.reviewStatus == 'approved' ||
+          request.resource.data.reviewNote.size() > 0) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'reviewStatus', 'reviewNote', 'reviewedBy', 'reviewedByUid',
+          'reviewedAt', 'updatedAt'
+        ]);
+    }
+    match /lessons/{lessonId} {
+      allow update: if validReviewDecision();
+    }
+    match /quizzes/{quizId} {
+      allow update: if validReviewDecision();
     }
     match /{collection}/{document=**} {
       allow read: if ((verifiedLearner() || staff()) && collection in [

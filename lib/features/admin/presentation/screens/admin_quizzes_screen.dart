@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pseudocode_apk/features/admin/presentation/widgets/review_status_badge.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_audience_selector.dart';
 import 'package:provider/provider.dart';
 import 'package:pseudocode_apk/app/routes/app_routes.dart';
@@ -917,7 +918,7 @@ class _QuizzesTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AdminTableSurface(
-      minWidth: 1240,
+      minWidth: 1400,
       child: Column(
         children: [
           // Header row
@@ -933,6 +934,7 @@ class _QuizzesTable extends StatelessWidget {
                 SizedBox(width: 90, child: _H('Difficulty')),
                 SizedBox(width: 72, child: _H('XP', center: true)),
                 SizedBox(width: 120, child: _H('Date created')),
+                SizedBox(width: 150, child: _H('Instructor review')),
                 SizedBox(width: 90, child: _H('Status')),
                 SizedBox(width: 140, child: _H('Actions', center: true)),
               ],
@@ -950,7 +952,32 @@ class _QuizzesTable extends StatelessWidget {
               onEdit: () => onEdit(q),
               onView: () => onView(q),
               onManageQuestions: () => onManageQuestions(q),
-              onToggle: () => provider.togglePublished(q.id, !q.isPublished),
+              onToggle: () async {
+                await provider.togglePublished(q.id, !q.isPublished);
+                if (!context.mounted || provider.error == null) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(provider.error!),
+                    duration: const Duration(seconds: 3),
+                  ),
+                );
+                provider.clearError();
+              },
+              onSubmitReview: () async {
+                final ok = await provider.submitForReview(q);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Sent "${q.title}" to instructors for approval.'
+                          : provider.error ?? 'Could not send this quiz.',
+                    ),
+                    duration: const Duration(seconds: 3),
+                  ),
+                );
+                provider.clearError();
+              },
               onDelete: () async {
                 final confirmed = await showAdminConfirmDialog(
                   context,
@@ -998,9 +1025,11 @@ class _QuizRow extends StatelessWidget {
     required this.onManageQuestions,
     required this.onToggle,
     required this.onDelete,
+    required this.onSubmitReview,
   });
   final AdminQuiz quiz;
   final bool isLast;
+  final VoidCallback onSubmitReview;
   final VoidCallback onEdit;
   final VoidCallback onView;
   final VoidCallback onManageQuestions;
@@ -1088,6 +1117,19 @@ class _QuizRow extends StatelessWidget {
                 child: _CreatedDate(createdAt: quiz.createdAt),
               ),
 
+              // Instructor review
+              SizedBox(
+                width: 150,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ReviewStatusBadge(
+                    status: quiz.reviewStatus,
+                    reviewedBy: quiz.reviewedBy,
+                    note: quiz.reviewNote,
+                  ),
+                ),
+              ),
+
               // Status
               SizedBox(
                 width: 90,
@@ -1103,6 +1145,7 @@ class _QuizRow extends StatelessWidget {
                     if (value == 'view') onView();
                     if (value == 'questions') onManageQuestions();
                     if (value == 'toggle') onToggle();
+                    if (value == 'review') onSubmitReview();
                     if (value == 'edit') onEdit();
                     if (value == 'delete') onDelete();
                   },
@@ -1124,8 +1167,26 @@ class _QuizRow extends StatelessWidget {
                       ),
                     ),
                     PopupMenuItem(
+                      value: 'review',
+                      enabled: quiz.canSubmitForReview,
+                      child: ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.send_rounded),
+                        title: const Text('Send for instructor approval'),
+                        subtitle: quiz.canSubmitForReview
+                            ? null
+                            : Text(
+                                quiz.isPendingReview
+                                    ? 'Waiting for approval'
+                                    : quiz.isApproved
+                                    ? 'Already approved'
+                                    : 'Complete ${quiz.readinessIssues.join(', ')}',
+                              ),
+                      ),
+                    ),
+                    PopupMenuItem(
                       value: 'toggle',
-                      enabled: quiz.isPublished || quiz.isReadyToPublish,
+                      enabled: quiz.isPublished || quiz.canPublish,
                       child: ListTile(
                         dense: true,
                         leading: Icon(
@@ -1134,11 +1195,13 @@ class _QuizRow extends StatelessWidget {
                               : Icons.publish_rounded,
                         ),
                         title: Text(quiz.isPublished ? 'Unpublish' : 'Publish'),
-                        subtitle: !quiz.isPublished && !quiz.isReadyToPublish
-                            ? Text(
-                                'Complete ${quiz.readinessIssues.join(', ')}',
-                              )
-                            : null,
+                        subtitle: quiz.isPublished || quiz.canPublish
+                            ? null
+                            : Text(
+                                !quiz.isReadyToPublish
+                                    ? 'Complete ${quiz.readinessIssues.join(', ')}'
+                                    : 'Needs instructor approval first',
+                              ),
                       ),
                     ),
                     const PopupMenuItem(
@@ -1754,12 +1817,20 @@ class _QuizFormDialogState extends State<_QuizFormDialog> {
                           const Spacer(),
                           Switch(
                             value: _isPublished,
-                            onChanged: (v) => setState(() => _isPublished = v),
+                            onChanged:
+                                _isPublished ||
+                                    (widget.existing?.isApproved ?? false)
+                                ? (v) => setState(() => _isPublished = v)
+                                : null,
                             activeThumbColor: const Color(0xFF059669),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            _isPublished ? 'Published' : 'Draft',
+                            _isPublished
+                                ? 'Published'
+                                : (widget.existing?.isApproved ?? false)
+                                ? 'Draft'
+                                : 'Draft · needs approval',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
