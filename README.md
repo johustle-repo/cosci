@@ -98,10 +98,10 @@ CoSci is a role-based, gamified programming learning system for students of the 
 
 - Lists published lessons for the student's program and year level.
 - Applies a year-level language rule: 1st Year students see only C++ lessons, while 2nd Year students see lessons in every available language (C++, Java, and JavaScript).
-- Provides a multi-select programming-language filter (All, C++, Java, JavaScript). Students can select several languages at once to study them side by side; the choice is shared with Quizzes and Puzzles and remembered on the device.
-- Groups lessons by language, with a completion bar and percentage for each language.
+- Opens with a **programming-language choice first** (C++, Java, JavaScript; 1st Year students see only C++). No lesson is shown until a language is picked. Each choice shows how many of its lessons are completed; a language without lessons is shown as "No lessons yet" and cannot be opened.
+- After a language is picked, shows only that language's lessons with a completion bar and percentage. "Change language" (or the Back button) returns to the language choice. The picked language is also applied to Quizzes and Puzzles.
 - Unlocks lessons one at a time **within each language**: the first lesson of every language is open at the start, and each next lesson in that language unlocks after the current one is completed. Progress in one language never blocks another. Completed lessons stay open for review; locked lessons show a lock and cannot be opened.
-- Recommends the current unlocked lesson of each selected language as the next step.
+- Recommends the current unlocked lesson of the chosen language as the next step.
 - Displays topic, language, difficulty, and completion information.
 - Opens lesson details while hiding unpublished content.
 
