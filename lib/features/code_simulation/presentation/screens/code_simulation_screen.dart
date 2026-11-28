@@ -12,6 +12,7 @@ import 'package:pseudocode_apk/services/error_diagnosis.dart';
 import 'package:pseudocode_apk/services/code_simulation_service.dart';
 import 'package:pseudocode_apk/models/code_simulation_activity.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
+import 'package:pseudocode_apk/shared/widgets/language_picker.dart';
 
 String _taskDisplayTitle(CodeSimulationActivity activity) {
   final goal = activity.problemGoal.trim();
@@ -42,6 +43,10 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
   String _taskLanguage = 'All';
   String _taskDifficulty = 'All';
 
+  /// The language picked on the first step. Null shows the language picker
+  /// before any simulation task (except when practising from a lesson).
+  String? _pickedLanguage;
+
   String _languageGroup(CodeSimulationActivity activity) {
     final language = activity.language.trim().toLowerCase();
     if (language == 'java') return 'Java';
@@ -57,7 +62,9 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
           (_taskDifficulty == 'All' || activity.difficulty == _taskDifficulty);
     }).toList();
 
-    if (matches.isEmpty && language != 'All') {
+    // Once a language is picked, stay on it even when the difficulty filter
+    // leaves no tasks.
+    if (matches.isEmpty && language != 'All' && _pickedLanguage == null) {
       effectiveLanguage = 'All';
       matches = provider.activities.where((activity) {
         return _taskDifficulty == 'All' ||
@@ -416,11 +423,17 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
                   else ...[
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final languages = _LanguageGroupSelector(
-                          selected: _taskLanguage,
-                          counts: languageCounts,
-                          onSelected: _selectLanguageGroup,
-                        );
+                        final Widget languages = _pickedLanguage != null
+                            ? LanguageChangeBar(
+                                language: _pickedLanguage!,
+                                onChange: () =>
+                                    setState(() => _pickedLanguage = null),
+                              )
+                            : _LanguageGroupSelector(
+                                selected: _taskLanguage,
+                                counts: languageCounts,
+                                onSelected: _selectLanguageGroup,
+                              );
                         final difficulty = _CompactFilter(
                           label: 'Difficulty',
                           value: _taskDifficulty,
@@ -1072,13 +1085,59 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
       ),
     );
 
+    final showPicker =
+        _pickedLanguage == null &&
+        !simulationProvider.fromLesson &&
+        (simulationProvider.activities.isNotEmpty ||
+            simulationProvider.isLoadingActivities);
+    final Widget screen;
+    if (!showPicker) {
+      screen = LanguageBackScope(
+        languageChosen: _pickedLanguage != null,
+        onBack: () => setState(() => _pickedLanguage = null),
+        child: content,
+      );
+    } else if (simulationProvider.activities.isEmpty) {
+      screen = const Center(child: CircularProgressIndicator());
+    } else {
+      List<CodeSimulationActivity> trackOf(String language) =>
+          simulationProvider.activities
+              .where((activity) => _languageGroup(activity) == language)
+              .toList();
+      final passedTitles = {
+        for (final attempt in simulationProvider.attemptHistory)
+          if (attempt.passed) attempt.title,
+      };
+      screen = LanguagePickerView(
+        padding: AppScaffold.pagePadding(context),
+        title: 'Choose a programming language',
+        subtitle:
+            'Pick the language you want to code in. Its simulation tasks open next.',
+        languages: pickerLanguagesFor(
+          context,
+          simulationProvider.activities.map(_languageGroup),
+        ),
+        totalFor: (language) => trackOf(language).length,
+        doneFor: (language) => trackOf(
+          language,
+        ).where((activity) => passedTitles.contains(activity.title)).length,
+        unitLabel: 'tasks passed',
+        emptyLabel: 'No coding tasks yet',
+        onSelected: (language) async {
+          setState(() => _pickedLanguage = language);
+          selectOnlyLanguage(context, language);
+          await _selectLanguageGroup(language);
+        },
+      );
+    }
+
     if (widget.embedded) {
-      return content;
+      return screen;
     }
 
     return AppScaffold(
       title: 'Code Simulation',
-      body: content,
+      body: screen,
       maxContentWidth: 1440,
     );
   }

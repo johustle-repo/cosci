@@ -85,7 +85,10 @@ flowchart TD
     B --> G[Gamification and Achievements]
     B --> R[Progress Tracking]
 
-    S --> S1[Pick task and language<br/>1st Year: C++ only]
+    S --> SL[Choose programming language first<br/>C++, Java, JavaScript<br/>1st Year: C++ only]
+    Q --> QL[Choose programming language first]
+    P --> PL[Choose programming language first]
+    SL --> S1[Pick a task of that language]
     S1 --> S2[Edit code, add input]
     S2 --> S3[Run on hosted compiler]
     S3 --> S4{Compiles and<br/>runs?}
@@ -95,14 +98,14 @@ flowchart TD
     S7 -- No --> S2
     S7 -- Yes --> X[Record attempt, XP, badges]
 
-    Q --> Q1{Quiz unlocked?}
-    Q1 -- No --> Q2[Pass or use up attempts<br/>on the previous quiz] --> Q
+    QL --> Q1{Quiz unlocked?}
+    Q1 -- No --> Q2[Pass or use up attempts<br/>on the previous quiz] --> QL
     Q1 -- Yes --> Q3[Answer questions]
     Q3 --> Q4[Trusted evaluator grades]
     Q4 --> Q5[Show score and explanations] --> X
 
-    P --> P1{Puzzle unlocked?}
-    P1 -- No --> P2[Solve the previous puzzle] --> P
+    PL --> P1{Puzzle unlocked?}
+    P1 -- No --> P2[Solve the previous puzzle] --> PL
     P1 -- Yes --> P3[Arrange or select code pieces]
     P3 --> P4{Correct?}
     P4 -- No --> P5[Feedback on what is wrong<br/>plus hint, answer hidden] --> P3

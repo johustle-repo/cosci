@@ -123,6 +123,7 @@ CoSci is a role-based, gamified programming learning system for students of the 
 
 - Supports C++, Java, and JavaScript.
 - Applies the year-level language rule: 1st Year students see only C++ simulation tasks and can only switch the editor to C++; 2nd Year students can use C++, Java, and JavaScript.
+- Opens with a **programming-language choice first**, like Lessons, showing how many tasks of each language are passed. After a language is picked, only its tasks are listed (with the difficulty filter); "Change language" (or Back) returns to the choice. Practising from a lesson skips this step and opens the lesson's code directly.
 - Provides starter code, editor, standard input, and console output.
 - Runs code through the hosted compiler service.
 - Handles terminal-compatible Java `Scanner` input.
@@ -140,7 +141,7 @@ CoSci is a role-based, gamified programming learning system for students of the 
 
 - Lists published quizzes and their lesson context.
 - Applies the year-level language rule: 1st Year students see only C++ quizzes; 2nd Year students see quizzes in every available language (C++, Java, and JavaScript).
-- Provides the shared multi-select language filter and groups quizzes by language with per-language completion.
+- Opens with a **programming-language choice first**, like Lessons. No quiz is shown until a language is picked; then only that language's quizzes appear with their completion bar. "Change language" (or Back) returns to the choice.
 - Unlocks quizzes one at a time **within each language**: the next quiz unlocks after the current quiz is passed, or after all of its attempts are used so a student is never permanently blocked.
 - Explains the step-by-step design to students through a "Why do these unlock step by step?" dialog (mastery learning, prerequisite sequencing, cognitive load). The design is submitted for expert validation using [expert_validation_form.md](expert_validation_form.md).
 - Provides question navigation and answer selection.
@@ -154,7 +155,7 @@ CoSci is a role-based, gamified programming learning system for students of the 
 
 - Lists published puzzles by topic and difficulty.
 - Applies the year-level language rule: 1st Year students see only C++ puzzles; 2nd Year students see puzzles in every available language (C++, Java, and JavaScript).
-- Provides the shared multi-select language filter and groups puzzles by language with per-language completion.
+- Opens with a **programming-language choice first**, like Lessons. No puzzle is shown until a language is picked; then only that language's puzzles appear with their completion bar. "Change language" (or Back) returns to the choice.
 - Unlocks puzzles one at a time **within each language**: the next puzzle in a language unlocks after the current one is solved.
 - Lets students arrange or select code pieces.
 - Validates solutions and explains what part of a wrong answer is wrong without revealing the answer (for example which positions of a code sequence are out of order, or whether the chosen bug line or the issue type is incorrect), plus hints.
@@ -390,7 +391,7 @@ See [syllabus_process.md](syllabus_process.md) for the backend flow of syllabus 
 - Firestore persistence for profiles, content, attempts, progress, and logs.
 - OCR-assisted ID extraction, CCS eligibility, name matching, and duplicate-ID prevention.
 - Hosted C++, Java, and JavaScript compilation with safe timeouts and learner-friendly error diagnosis.
-- Independent per-language learning paths with multi-language selection.
+- Independent per-language learning paths. Lessons, Code Simulation, Quizzes, and Puzzles all start with a programming-language choice before any content is shown.
 - Year-level language rule across lessons, quizzes, puzzles, and code simulation: 1st Year students get C++ only, 2nd Year students get every language. Instructors and admins always see every language.
 - Trusted quiz and simulation evaluation using protected data.
 - Progress synchronization across student, instructor, and admin views.

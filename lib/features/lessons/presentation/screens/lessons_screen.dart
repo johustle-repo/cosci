@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pseudocode_apk/app/routes/app_routes.dart';
 import 'package:pseudocode_apk/models/lesson.dart';
-import 'package:pseudocode_apk/providers/auth_provider.dart';
-import 'package:pseudocode_apk/providers/language_selection_provider.dart';
-import 'package:pseudocode_apk/services/lesson_language_policy.dart';
 import 'package:pseudocode_apk/providers/lessons_provider.dart';
 import 'package:pseudocode_apk/services/language_tracks.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart'
     show LanguageTrackHeader;
+import 'package:pseudocode_apk/shared/widgets/language_picker.dart';
 
 class LessonsScreen extends StatefulWidget {
   const LessonsScreen({super.key, this.embedded = false});
@@ -33,21 +31,12 @@ class _LessonsScreenState extends State<LessonsScreen> {
   /// so no lesson is visible until a programming language is chosen.
   String? _language;
 
-  /// C++, Java, and JavaScript, plus any other track with lessons. 1st Year
-  /// students only get C++ (see [LessonLanguagePolicy]).
-  List<String> _pickerLanguages(BuildContext context, List<String> available) {
-    final user = context.read<AuthProvider>().currentUser;
-    final cppOnly = LessonLanguagePolicy.restrictsToCpp(
-      role: user?.normalizedRole,
-      yearLevel: user?.yearLevel,
-    );
-    if (cppOnly) return const [LanguageTracks.cpp];
-    return {...LanguageTracks.ordered, ...available}.toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<LessonsProvider>();
+    List<Lesson> trackOf(String language) => provider.lessons
+        .where((l) => LanguageTracks.normalize(l.language) == language)
+        .toList();
 
     final Widget body;
     if (provider.isLoading && provider.lessons.isEmpty) {
@@ -61,21 +50,18 @@ class _LessonsScreenState extends State<LessonsScreen> {
             context.read<LessonsProvider>().loadLessons(forceRefresh: true),
       );
     } else if (_language == null) {
-      body = _LanguagePicker(
-        languages: _pickerLanguages(context, provider.languages),
-        lessonsFor: (language) => provider.lessons
-            .where((l) => LanguageTracks.normalize(l.language) == language)
-            .toList(),
-        isCompleted: provider.isCompleted,
+      body = LanguagePickerView(
+        title: 'Choose a programming language',
+        subtitle: 'Pick the language you want to study. Its lessons open next.',
+        languages: pickerLanguagesFor(context, provider.languages),
+        totalFor: (language) => trackOf(language).length,
+        doneFor: (language) =>
+            trackOf(language).where((l) => provider.isCompleted(l.id)).length,
+        unitLabel: 'lessons completed',
+        emptyLabel: 'No lessons yet',
         onSelected: (language) {
           setState(() => _language = language);
-          // Keep Quizzes and Puzzles on the same language.
-          final selection = context.read<LanguageSelectionProvider>();
-          if (!(selection.selected.length == 1 &&
-              selection.isSelected(language))) {
-            selection.selectAll();
-            selection.toggle(language);
-          }
+          selectOnlyLanguage(context, language);
         },
       );
     } else {
@@ -86,12 +72,9 @@ class _LessonsScreenState extends State<LessonsScreen> {
       );
     }
 
-    // Back from a language's lessons returns to the language picker.
-    final content = PopScope(
-      canPop: _language == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _language != null) setState(() => _language = null);
-      },
+    final content = LanguageBackScope(
+      languageChosen: _language != null,
+      onBack: () => setState(() => _language = null),
       child: Padding(padding: AppScaffold.pagePadding(context), child: body),
     );
 
@@ -100,160 +83,6 @@ class _LessonsScreenState extends State<LessonsScreen> {
     }
 
     return AppScaffold(title: 'Lessons', body: content, maxContentWidth: 1280);
-  }
-}
-
-/// First step of Lessons: choose a programming language. No lessons are
-/// shown here.
-class _LanguagePicker extends StatelessWidget {
-  const _LanguagePicker({
-    required this.languages,
-    required this.lessonsFor,
-    required this.isCompleted,
-    required this.onSelected,
-  });
-
-  final List<String> languages;
-  final List<Lesson> Function(String language) lessonsFor;
-  final bool Function(String lessonId) isCompleted;
-  final ValueChanged<String> onSelected;
-
-  static const _icons = {
-    LanguageTracks.cpp: Icons.memory_rounded,
-    LanguageTracks.java: Icons.coffee_rounded,
-    LanguageTracks.javascript: Icons.language_rounded,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF081B3D), Color(0xFF123C81)],
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Choose a programming language',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Pick the language you want to study. Its lessons open next.',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.76),
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        for (final language in languages)
-          _LanguageCard(
-            language: language,
-            icon: _icons[language] ?? Icons.code_rounded,
-            lessons: lessonsFor(language),
-            isCompleted: isCompleted,
-            onTap: () => onSelected(language),
-          ),
-      ],
-    );
-  }
-}
-
-class _LanguageCard extends StatelessWidget {
-  const _LanguageCard({
-    required this.language,
-    required this.icon,
-    required this.lessons,
-    required this.isCompleted,
-    required this.onTap,
-  });
-
-  final String language;
-  final IconData icon;
-  final List<Lesson> lessons;
-  final bool Function(String lessonId) isCompleted;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final empty = lessons.isEmpty;
-    final done = lessons.where((l) => isCompleted(l.id)).length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Opacity(
-        opacity: empty ? 0.55 : 1,
-        child: Card(
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: empty ? null : onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF123D9B), Color(0xFF56C4FF)],
-                      ),
-                    ),
-                    child: Icon(icon, color: Colors.white),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          language,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          empty
-                              ? 'No lessons yet'
-                              : '$done of ${lessons.length} lessons completed',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF475569),
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!empty)
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Color(0xFF123D9B),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

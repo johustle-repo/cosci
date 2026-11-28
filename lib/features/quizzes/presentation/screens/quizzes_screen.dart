@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pseudocode_apk/features/quizzes/presentation/screens/quiz_player_screen.dart';
 import 'package:pseudocode_apk/models/quiz.dart';
-import 'package:pseudocode_apk/providers/language_selection_provider.dart';
 import 'package:pseudocode_apk/providers/quizzes_provider.dart';
 import 'package:pseudocode_apk/services/language_tracks.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 import 'package:pseudocode_apk/shared/widgets/content_state_card.dart';
 import 'package:pseudocode_apk/shared/widgets/info_chip.dart';
-import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart';
+import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart'
+    show LanguageTrackHeader;
+import 'package:pseudocode_apk/shared/widgets/language_picker.dart';
 import 'package:pseudocode_apk/shared/widgets/sequential_rationale.dart';
 
 class QuizzesScreen extends StatefulWidget {
@@ -29,13 +30,20 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     });
   }
 
+  /// The language the student picked. Null shows the language picker first,
+  /// so no quiz is visible until a programming language is chosen.
+  String? _language;
+
   @override
   Widget build(BuildContext context) {
     final quizzesProvider = context.watch<QuizzesProvider>();
-    final selection = context.watch<LanguageSelectionProvider>();
-    final visibleLanguages = selection.visibleTracks(quizzesProvider.languages);
-    // Group the visible quizzes by language track, keeping list order inside
-    // each track.
+    final visibleLanguages = _language == null
+        ? const <String>[]
+        : [_language!];
+    List<Quiz> trackOf(String language) => quizzesProvider.quizzes
+        .where((q) => LanguageTracks.normalize(q.language) == language)
+        .toList();
+    // Quizzes of the chosen language, in list order.
     final quizzes = [
       for (final language in visibleLanguages)
         ...quizzesProvider.quizzes.where(
@@ -45,7 +53,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
 
     final content = Padding(
       padding: AppScaffold.pagePadding(context),
-      child: quizzesProvider.isLoading && quizzes.isEmpty
+      child: quizzesProvider.isLoading && quizzesProvider.quizzes.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : quizzesProvider.errorMessage != null &&
                 quizzesProvider.quizzes.isEmpty
@@ -69,6 +77,22 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 forceRefresh: true,
               ),
             )
+          : _language == null
+          ? LanguagePickerView(
+              title: 'Choose a programming language',
+              subtitle:
+                  'Pick the language of the quizzes you want to take. Its quizzes open next.',
+              languages: pickerLanguagesFor(context, quizzesProvider.languages),
+              totalFor: (language) => trackOf(language).length,
+              doneFor: (language) =>
+                  trackOf(language).where(quizzesProvider.isFinished).length,
+              unitLabel: 'quizzes finished',
+              emptyLabel: 'No quizzes yet',
+              onSelected: (language) {
+                setState(() => _language = language);
+                selectOnlyLanguage(context, language);
+              },
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -84,15 +108,16 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 const SizedBox(height: 12),
                 const SequentialRationaleButton(contentLabel: 'quizzes'),
                 const SizedBox(height: 12),
-                LanguageFilterBar(
-                  languages: quizzesProvider.languages,
-                  countFor: (language) => quizzesProvider.quizzes
-                      .where(
-                        (q) => LanguageTracks.normalize(q.language) == language,
-                      )
-                      .length,
+                LanguageChangeBar(
+                  language: _language!,
+                  onChange: () => setState(() => _language = null),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
+                if (quizzes.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text('No quizzes for this language yet.'),
+                  ),
                 Expanded(
                   child: ListView.separated(
                     itemCount: quizzes.length,
@@ -328,11 +353,17 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             ),
     );
 
+    final scoped = LanguageBackScope(
+      languageChosen: _language != null,
+      onBack: () => setState(() => _language = null),
+      child: content,
+    );
+
     if (widget.embedded) {
-      return content;
+      return scoped;
     }
 
-    return AppScaffold(title: 'Quizzes', body: content, maxContentWidth: 1280);
+    return AppScaffold(title: 'Quizzes', body: scoped, maxContentWidth: 1280);
   }
 }
 

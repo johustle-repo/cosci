@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pseudocode_apk/features/puzzles/presentation/screens/puzzle_player_screen.dart';
 import 'package:pseudocode_apk/models/puzzle.dart';
-import 'package:pseudocode_apk/providers/language_selection_provider.dart';
 import 'package:pseudocode_apk/providers/puzzles_provider.dart';
 import 'package:pseudocode_apk/services/language_tracks.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 import 'package:pseudocode_apk/shared/widgets/content_state_card.dart';
 import 'package:pseudocode_apk/shared/widgets/info_chip.dart';
-import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart';
+import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart'
+    show LanguageTrackHeader;
+import 'package:pseudocode_apk/shared/widgets/language_picker.dart';
 import 'package:pseudocode_apk/shared/widgets/sequential_rationale.dart';
 
 class PuzzlesScreen extends StatefulWidget {
@@ -29,88 +30,126 @@ class _PuzzlesScreenState extends State<PuzzlesScreen> {
     });
   }
 
+  /// The language the student picked. Null shows the language picker first,
+  /// so no puzzle is visible until a programming language is chosen.
+  String? _language;
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<PuzzlesProvider>();
-    final selection = context.watch<LanguageSelectionProvider>();
-    final visibleLanguages = selection.visibleTracks(provider.languages);
+    final visibleLanguages = _language == null
+        ? const <String>[]
+        : [_language!];
     List<Puzzle> trackOf(String language) => provider.puzzles
         .where((p) => LanguageTracks.normalize(p.language) == language)
         .toList();
+    final showPicker = _language == null && provider.puzzles.isNotEmpty;
 
     final content = RefreshIndicator(
       onRefresh: () =>
           context.read<PuzzlesProvider>().loadPuzzles(forceRefresh: true),
-      child: ListView(
-        padding: AppScaffold.pagePadding(context),
-        children: [
-          _PuzzlesHero(
-            puzzles: [for (final l in visibleLanguages) ...trackOf(l)],
-            provider: provider,
-          ),
-          const SizedBox(height: 8),
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: SequentialRationaleButton(contentLabel: 'puzzles'),
-          ),
-          const SizedBox(height: 8),
-          LanguageFilterBar(
-            languages: provider.languages,
-            countFor: (language) => trackOf(language).length,
-          ),
-          const SizedBox(height: 18),
-          if (provider.isLoading && provider.puzzles.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(),
-              ),
+      child: showPicker
+          ? LanguagePickerView(
+              padding: AppScaffold.pagePadding(context),
+              title: 'Choose a programming language',
+              subtitle:
+                  'Pick the language of the puzzles you want to solve. Its puzzles open next.',
+              languages: pickerLanguagesFor(context, provider.languages),
+              totalFor: (language) => trackOf(language).length,
+              doneFor: (language) => trackOf(
+                language,
+              ).where((p) => provider.progressFor(p.id).isCompleted).length,
+              unitLabel: 'puzzles solved',
+              emptyLabel: 'No puzzles yet',
+              onSelected: (language) {
+                setState(() => _language = language);
+                selectOnlyLanguage(context, language);
+              },
             )
-          else if (provider.errorMessage != null && provider.puzzles.isEmpty)
-            _EmptyState(
-              title: 'Puzzle content unavailable',
-              message: provider.errorMessage!,
-            )
-          else if (provider.puzzles.isEmpty)
-            const _EmptyState(
-              title: 'No puzzles yet',
-              message:
-                  'No puzzles are available yet. Add puzzle documents to Firestore to populate this module.',
-            )
-          else
-            for (final language in visibleLanguages) ...[
-              LanguageTrackHeader(
-                language: language,
-                completed: trackOf(
-                  language,
-                ).where((p) => provider.progressFor(p.id).isCompleted).length,
-                total: trackOf(language).length,
-                unitLabel: 'puzzles solved',
-              ),
-              ...trackOf(language).map(
-                (puzzle) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _PuzzleCard(
-                    puzzle: puzzle,
-                    progress: provider.progressFor(puzzle.id),
-                    locked: !provider.isUnlocked(puzzle.id),
-                    blockerTitle: provider
-                        .currentPuzzleFor(puzzle.language)
-                        ?.title,
-                  ),
+          : ListView(
+              padding: AppScaffold.pagePadding(context),
+              children: [
+                _PuzzlesHero(
+                  puzzles: [for (final l in visibleLanguages) ...trackOf(l)],
+                  provider: provider,
                 ),
-              ),
-              const SizedBox(height: 8),
-            ],
-        ],
-      ),
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: SequentialRationaleButton(contentLabel: 'puzzles'),
+                ),
+                const SizedBox(height: 8),
+                if (_language != null) ...[
+                  LanguageChangeBar(
+                    language: _language!,
+                    onChange: () => setState(() => _language = null),
+                  ),
+                  const SizedBox(height: 12),
+                  if (trackOf(_language!).isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text('No puzzles for this language yet.'),
+                    ),
+                ],
+                if (provider.isLoading && provider.puzzles.isEmpty)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: CircularProgressIndicator(),
+                    ),
+                  )
+                else if (provider.errorMessage != null &&
+                    provider.puzzles.isEmpty)
+                  _EmptyState(
+                    title: 'Puzzle content unavailable',
+                    message: provider.errorMessage!,
+                  )
+                else if (provider.puzzles.isEmpty)
+                  const _EmptyState(
+                    title: 'No puzzles yet',
+                    message:
+                        'No puzzles are available yet. Add puzzle documents to Firestore to populate this module.',
+                  )
+                else
+                  for (final language in visibleLanguages) ...[
+                    LanguageTrackHeader(
+                      language: language,
+                      completed: trackOf(language)
+                          .where((p) => provider.progressFor(p.id).isCompleted)
+                          .length,
+                      total: trackOf(language).length,
+                      unitLabel: 'puzzles solved',
+                    ),
+                    ...trackOf(language).map(
+                      (puzzle) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _PuzzleCard(
+                          puzzle: puzzle,
+                          progress: provider.progressFor(puzzle.id),
+                          locked: !provider.isUnlocked(puzzle.id),
+                          blockerTitle: provider
+                              .currentPuzzleFor(puzzle.language)
+                              ?.title,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+              ],
+            ),
+    );
+
+    final scoped = LanguageBackScope(
+      languageChosen: _language != null,
+      onBack: () => setState(() => _language = null),
+      child: content,
     );
 
     if (widget.embedded) {
-      return content;
+      return scoped;
     }
 
-    return AppScaffold(title: 'Puzzles', body: content, maxContentWidth: 1280);
+    return AppScaffold(title: 'Puzzles', body: scoped, maxContentWidth: 1280);
   }
 }
 
