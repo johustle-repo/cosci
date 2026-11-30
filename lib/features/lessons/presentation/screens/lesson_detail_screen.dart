@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pseudocode_apk/features/gamification/presentation/widgets/reward_popup_dialog.dart';
+import 'package:pseudocode_apk/features/lessons/presentation/widgets/lesson_checkpoint_card.dart';
 import 'package:pseudocode_apk/models/lesson.dart';
 import 'package:pseudocode_apk/providers/gamification_provider.dart';
 import 'package:pseudocode_apk/providers/simulation_provider.dart';
@@ -8,10 +9,56 @@ import 'package:pseudocode_apk/providers/lessons_provider.dart';
 import 'package:pseudocode_apk/app/routes/app_routes.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 
-class LessonDetailScreen extends StatelessWidget {
+class LessonDetailScreen extends StatefulWidget {
   const LessonDetailScreen({super.key, required this.lesson});
 
   final Lesson lesson;
+
+  @override
+  State<LessonDetailScreen> createState() => _LessonDetailScreenState();
+}
+
+class _LessonDetailScreenState extends State<LessonDetailScreen> {
+  /// Indexes (into [Lesson.checkpoints]) answered correctly on this visit.
+  final Set<int> _passedCheckpoints = {};
+
+  /// Indexes (into [LessonContent.objectives]) the student ticked.
+  final Set<int> _tickedObjectives = {};
+
+  Lesson get lesson => widget.lesson;
+
+  /// Sections that are actually shown, so a checkpoint placed after a
+  /// missing section still appears (just before the final checkpoint).
+  Set<String> get _shownSections => {
+    if (lesson.introduction.isNotEmpty) CheckpointPlacement.introduction,
+    if (lesson.algorithmSteps.isNotEmpty) CheckpointPlacement.algorithm,
+    if (lesson.workedExample.isNotEmpty) CheckpointPlacement.workedExample,
+    if (lesson.sourceCode.isNotEmpty) CheckpointPlacement.code,
+    if (lesson.commonMistakes.isNotEmpty) CheckpointPlacement.commonMistakes,
+    if (lesson.summary.isNotEmpty) CheckpointPlacement.summary,
+  };
+
+  /// Checkpoint cards placed after [section]; null collects those whose
+  /// section is not shown.
+  List<Widget> _checkpointsAfter(String? section, {required bool completed}) {
+    final shown = _shownSections;
+    final total = lesson.checkpoints.length;
+    return [
+      for (final (index, checkpoint) in lesson.checkpoints.indexed)
+        if (section == null
+            ? !shown.contains(checkpoint.after)
+            : checkpoint.after == section) ...[
+          LessonCheckpointCard(
+            checkpoint: checkpoint,
+            number: index + 1,
+            total: total,
+            passed: completed || _passedCheckpoints.contains(index),
+            onPassed: () => setState(() => _passedCheckpoints.add(index)),
+          ),
+          const SizedBox(height: 14),
+        ],
+    ];
+  }
 
   Future<void> _completeLesson(BuildContext context) async {
     final reward = await context.read<GamificationProvider>().completeLesson(
@@ -96,6 +143,17 @@ class LessonDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 1000;
+    // A completed lesson is open for review: its checkpoints show their
+    // answers and nothing blocks the button.
+    final completed = context.watch<LessonsProvider>().isCompleted(lesson.id);
+    final objectives = lesson.objectives;
+    final checkpointsLeft = completed
+        ? 0
+        : lesson.checkpoints.length - _passedCheckpoints.length;
+    final objectivesLeft = completed
+        ? 0
+        : objectives.length - _tickedObjectives.length;
+    final canFinish = checkpointsLeft <= 0 && objectivesLeft <= 0;
     return AppScaffold(
       title: 'Lesson',
       maxContentWidth: double.infinity,
@@ -298,6 +356,10 @@ class LessonDetailScreen extends StatelessWidget {
                           text: lesson.introduction,
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.introduction,
+                          completed: completed,
+                        ),
                       ],
                       if (lesson.algorithmSteps.isNotEmpty) ...[
                         _ListCard(
@@ -307,6 +369,10 @@ class LessonDetailScreen extends StatelessWidget {
                           numbered: true,
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.algorithm,
+                          completed: completed,
+                        ),
                       ],
                       if (lesson.workedExample.isNotEmpty) ...[
                         _TextCard(
@@ -315,6 +381,10 @@ class LessonDetailScreen extends StatelessWidget {
                           text: lesson.workedExample,
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.workedExample,
+                          completed: completed,
+                        ),
                       ],
                       if (lesson.sourceCode.isNotEmpty) ...[
                         _CodeCard(lesson: lesson),
@@ -347,6 +417,10 @@ class LessonDetailScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.code,
+                          completed: completed,
+                        ),
                       ],
                       if (lesson.pseudocode.isNotEmpty) ...[
                         _TextCard(
@@ -365,6 +439,10 @@ class LessonDetailScreen extends StatelessWidget {
                           accent: const Color(0xFFDC2626),
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.commonMistakes,
+                          completed: completed,
+                        ),
                       ],
                       if (lesson.summary.isNotEmpty) ...[
                         _TextCard(
@@ -373,15 +451,62 @@ class LessonDetailScreen extends StatelessWidget {
                           text: lesson.summary,
                         ),
                         const SizedBox(height: 14),
+                        ..._checkpointsAfter(
+                          CheckpointPlacement.summary,
+                          completed: completed,
+                        ),
                       ],
+                      ..._checkpointsAfter(null, completed: completed),
+
+                      // Final checkpoint: confirm the learning objectives.
+                      ObjectivesCheckpointCard(
+                        objectives: objectives,
+                        ticked: _tickedObjectives,
+                        enabled: !completed,
+                        onChanged: (index, value) => setState(() {
+                          value
+                              ? _tickedObjectives.add(index)
+                              : _tickedObjectives.remove(index);
+                        }),
+                      ),
+                      const SizedBox(height: 14),
 
                       // Done button
                       const SizedBox(height: 8),
+                      if (!canFinish)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.lock_clock_rounded,
+                                size: 18,
+                                color: Color(0xFF64748B),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _remainingMessage(
+                                    checkpointsLeft,
+                                    objectivesLeft,
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
                           onPressed:
-                              context.watch<GamificationProvider>().isSubmitting
+                              !canFinish ||
+                                  context
+                                      .watch<GamificationProvider>()
+                                      .isSubmitting
                               ? null
                               : () => _completeLesson(context),
                           icon: const Icon(Icons.check_circle_outline_rounded),
@@ -410,6 +535,18 @@ class LessonDetailScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What still blocks "Done Reading", e.g. "Pass 1 more checkpoint and tick
+/// 2 more objectives to finish this lesson."
+String _remainingMessage(int checkpointsLeft, int objectivesLeft) {
+  String plural(int n, String word) => '$n more $word${n == 1 ? '' : 's'}';
+  final parts = [
+    if (checkpointsLeft > 0) 'pass ${plural(checkpointsLeft, 'checkpoint')}',
+    if (objectivesLeft > 0) 'tick ${plural(objectivesLeft, 'objective')}',
+  ];
+  final text = parts.join(' and ');
+  return '${text[0].toUpperCase()}${text.substring(1)} to finish this lesson.';
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

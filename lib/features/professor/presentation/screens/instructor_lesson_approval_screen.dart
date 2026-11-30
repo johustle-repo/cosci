@@ -516,6 +516,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
     'The learning objectives are clear, measurable, and fit the target year level.',
     'The explanation, examples, and code match the programming language and topic.',
     'The worked example and expected output are correct.',
+    'Each checkpoint has one correct answer, a clear explanation, and fits the section it follows.',
     'The lesson is in the right place in the learning path (order number).',
     'The content is accurate and ready for students.',
   ];
@@ -612,6 +613,20 @@ class _ReviewDialogState extends State<_ReviewDialog> {
       ('Expected output', lesson.expectedOutput, true),
       ('Common mistakes', lesson.commonMistakes, false),
       ('Summary', lesson.summary, false),
+      (
+        'Checkpoints (${lesson.checkpoints.length})',
+        [
+          for (final (i, c) in lesson.checkpoints.indexed)
+            [
+              '${i + 1}. ${c.question}  [${CheckpointPlacement.label(c.after)}]',
+              for (final (j, choice) in c.choices.indexed)
+                '   ${String.fromCharCode(65 + j)}. $choice'
+                    '${j == c.answerIndex ? '   <- correct answer' : ''}',
+              if (c.explanation.isNotEmpty) '   Explanation: ${c.explanation}',
+            ].join('\n'),
+        ].join('\n\n'),
+        false,
+      ),
     ].where((section) => section.$2.trim().isNotEmpty);
     return [
       Wrap(

@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pseudocode_apk/models/lesson_checkpoint.dart';
 import 'package:pseudocode_apk/services/lesson_categories.dart';
+
+export 'package:pseudocode_apk/models/lesson_checkpoint.dart';
 
 class Lesson {
   const Lesson({
@@ -28,6 +31,7 @@ class Lesson {
     this.expectedOutput = '',
     this.algorithmSteps = const [],
     this.pseudocode = '',
+    this.checkpoints = const [],
     this.compilerValidated = false,
     this.createdAt,
   });
@@ -65,6 +69,9 @@ class Lesson {
   final String expectedOutput;
   final List<String> algorithmSteps;
   final String pseudocode;
+
+  /// Check-your-understanding questions shown between sections.
+  final List<LessonCheckpoint> checkpoints;
   final bool compilerValidated;
   final DateTime? createdAt;
 
@@ -98,6 +105,7 @@ class Lesson {
       expectedOutput: _readString(map['expectedOutput']),
       algorithmSteps: _readStringList(map['algorithmSteps']),
       pseudocode: _readString(map['pseudocode']),
+      checkpoints: LessonCheckpoint.listFrom(map['checkpoints']),
       compilerValidated: map['compilerValidated'] as bool? ?? false,
       createdAt: _readDate(map['createdAt']),
     );

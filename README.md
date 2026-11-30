@@ -111,6 +111,7 @@ CoSci is a role-based, gamified programming learning system for students of the 
 **Purpose:** Teach one programming concept through structured explanations and examples.
 
 - Opens with a **Lesson Overview**: what the lesson covers, plus language, topic, difficulty, duration, and key concepts.
+- Places **checkpoints** between sections: short multiple-choice "check your understanding" questions shown after the section they test (introduction, algorithm, worked example, code, error focus, or summary). A wrong answer shows the explanation and can be retried. A **final checkpoint** asks the student to tick each learning objective they can now do. "Done Reading" unlocks only after every checkpoint is passed and every objective is ticked; completed lessons open for review with answers shown. Admins write checkpoints in the lesson editor (section 4), AI-generated lessons include three, and instructors see them with their answers in Content Approvals. Checkpoints are formative and award no score.
 - Lists numbered **Learning Objectives** ("By the end of this lesson, you should be able to: ..."). Objectives are entered one per line; lessons without stored objectives get objectives derived from their topic and key concepts.
 - Presents prerequisites and an introduction.
 - Displays correctly numbered algorithm steps.

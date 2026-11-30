@@ -6,6 +6,7 @@ import 'package:pseudocode_apk/features/admin/models/admin_syllabus_analysis.dar
 import 'package:pseudocode_apk/features/admin/services/admin_ai_generation_service.dart';
 import 'package:pseudocode_apk/features/admin/services/admin_log_service.dart';
 import 'package:pseudocode_apk/features/admin/services/admin_syllabus_service.dart';
+import 'package:pseudocode_apk/models/lesson_checkpoint.dart';
 
 /// Drives the content-generation pipeline.
 ///
@@ -424,6 +425,11 @@ class AdminGenerationProvider extends ChangeNotifier {
           ? 'Lesson example: $topic'
           : value('expectedOutput', 'Lesson example: $topic'),
       'pseudocode': value('pseudocode', ''),
+      // Malformed AI checkpoints are dropped; instructors approve the rest.
+      'checkpoints': [
+        for (final checkpoint in LessonCheckpoint.listFrom(item['checkpoints']))
+          checkpoint.toMap(),
+      ],
       'compilerValidated': false,
       'sortOrder': item['sortOrder'] is num
           ? (item['sortOrder'] as num).toInt()

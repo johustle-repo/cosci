@@ -387,6 +387,15 @@ Return ONLY a JSON array — no markdown, no extra text:
     "standardInput": "Input required by the program, or an empty string",
     "expectedOutput": "Exact output produced by the runnable program",
     "pseudocode": "Optional language-neutral steps when they materially clarify the algorithm, otherwise empty",
+    "checkpoints": [
+      {
+        "after": "introduction|algorithm|workedExample|code|commonMistakes|summary",
+        "question": "A short check-your-understanding question about the section it follows",
+        "choices": ["3-4 distinct plausible answers"],
+        "answerIndex": 0,
+        "explanation": "1-2 sentences explaining why the correct answer is right"
+      }
+    ],
     "compilerValidated": false,
     "sortOrder": 1,
     "isPublished": false,
@@ -409,6 +418,7 @@ Requirements:
 - JavaScript programs run on Node.js. Use stable built-in APIs such as require('node:fs') or import from 'node:fs'. Never invent APIs such as MockFile and never use experimental resource-management syntax such as `using file = ...`.
 - For JavaScript file examples, prefer writeFileSync/readFileSync inside a try/finally block and remove temporary files when appropriate.
 - Prefer Concept for introductory theory; use Syntax, Logic, or Syntax and Logic when error detection is central.
+- Include exactly 3 checkpoints: one after "introduction", one after "workedExample", and one after "summary". Each tests understanding (predict an output, spot an error, choose the right construct), not recall of a definition. answerIndex is the 0-based index of the single correct choice; vary its position across checkpoints. Every checkpoint must be answerable from the lesson content alone.
 - Keep lessons as drafts. Compiler validation is performed by CoSci after generation.
 ''';
 

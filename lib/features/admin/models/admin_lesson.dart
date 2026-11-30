@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pseudocode_apk/features/admin/models/content_review.dart';
+import 'package:pseudocode_apk/models/lesson_checkpoint.dart';
 import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 export 'package:pseudocode_apk/features/admin/models/content_review.dart';
+export 'package:pseudocode_apk/models/lesson_checkpoint.dart';
 
 class AdminLesson {
   const AdminLesson({
@@ -34,6 +36,7 @@ class AdminLesson {
     this.expectedOutput = '',
     this.algorithmSteps = const [],
     this.pseudocode = '',
+    this.checkpoints = const [],
     this.compilerValidated = false,
     this.compilerValidatedAt,
     this.reviewStatus = ContentReviewStatus.draft,
@@ -76,6 +79,10 @@ class AdminLesson {
   final String expectedOutput;
   final List<String> algorithmSteps;
   final String pseudocode;
+
+  /// Check-your-understanding questions shown between sections. They are
+  /// part of the reviewed content, so instructors approve them too.
+  final List<LessonCheckpoint> checkpoints;
   final bool compilerValidated;
   final DateTime? compilerValidatedAt;
   final String reviewStatus;
@@ -184,6 +191,7 @@ class AdminLesson {
         map['algorithmSteps'] as List? ?? const [],
       ),
       pseudocode: map['pseudocode'] as String? ?? '',
+      checkpoints: LessonCheckpoint.listFrom(map['checkpoints']),
       compilerValidated: map['compilerValidated'] as bool? ?? false,
       compilerValidatedAt: _toDateTime(map['compilerValidatedAt']),
       reviewStatus: ContentReviewStatus.resolve(
@@ -223,6 +231,7 @@ class AdminLesson {
       'expectedOutput': expectedOutput,
       'algorithmSteps': algorithmSteps,
       'pseudocode': pseudocode,
+      'checkpoints': [for (final c in checkpoints) c.toMap()],
       'compilerValidated': compilerValidated,
       if (compilerValidatedAt != null)
         'compilerValidatedAt': Timestamp.fromDate(compilerValidatedAt!),
@@ -261,6 +270,7 @@ class AdminLesson {
     String? expectedOutput,
     List<String>? algorithmSteps,
     String? pseudocode,
+    List<LessonCheckpoint>? checkpoints,
     bool? compilerValidated,
     DateTime? compilerValidatedAt,
     String? reviewStatus,
@@ -298,6 +308,7 @@ class AdminLesson {
       expectedOutput: expectedOutput ?? this.expectedOutput,
       algorithmSteps: algorithmSteps ?? this.algorithmSteps,
       pseudocode: pseudocode ?? this.pseudocode,
+      checkpoints: checkpoints ?? this.checkpoints,
       compilerValidated: compilerValidated ?? this.compilerValidated,
       compilerValidatedAt: compilerValidatedAt ?? this.compilerValidatedAt,
       reviewStatus: reviewStatus ?? this.reviewStatus,

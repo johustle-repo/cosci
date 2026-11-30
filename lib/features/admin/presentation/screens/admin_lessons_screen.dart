@@ -8,6 +8,7 @@ import 'package:pseudocode_apk/features/admin/presentation/layout/admin_shell.da
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_confirm_dialog.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_table_surface.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/admin_content_preview_dialog.dart';
+import 'package:pseudocode_apk/features/admin/presentation/widgets/lesson_checkpoints_editor.dart';
 import 'package:pseudocode_apk/features/admin/presentation/widgets/review_status_badge.dart';
 import 'package:pseudocode_apk/features/admin/providers/admin_lessons_provider.dart';
 import 'package:pseudocode_apk/features/admin/providers/admin_settings_provider.dart';
@@ -1726,6 +1727,7 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
   String? _compilerMessage;
   String _errorFocus = 'Concept';
   late Set<String> _audiencePrograms;
+  late final List<CheckpointDraft> _checkpointDrafts;
   late Set<String> _yearLevels;
 
   static const _languages = ['C++', 'Java', 'JavaScript'];
@@ -1781,6 +1783,10 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
     _compilerValidated = e?.compilerValidated ?? false;
     _compilerValidatedAt = e?.compilerValidatedAt;
     _audiencePrograms = {...?e?.audiencePrograms};
+    _checkpointDrafts = [
+      for (final c in e?.checkpoints ?? const <LessonCheckpoint>[])
+        CheckpointDraft.from(c),
+    ];
     _yearLevels = {...?e?.yearLevels};
     if (e != null) _fillMissingGeneratedFields();
   }
@@ -1854,6 +1860,9 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
     _titleCtrl.dispose();
     _topicCtrl.dispose();
     _categoryCtrl.dispose();
+    for (final draft in _checkpointDrafts) {
+      draft.dispose();
+    }
     _descCtrl.dispose();
     _orderCtrl.dispose();
     _minutesCtrl.dispose();
@@ -1941,6 +1950,19 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
       );
       return;
     }
+    final checkpointProblem = _checkpointDrafts.indexed
+        .where((entry) => entry.$2.problem != null)
+        .map((entry) => 'Checkpoint ${entry.$1 + 1}: ${entry.$2.problem}')
+        .firstOrNull;
+    if (checkpointProblem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(checkpointProblem),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
     final provider = context.read<AdminLessonsProvider>();
     final topics = context.read<AdminSettingsProvider>().settings.topics;
     final lesson = AdminLesson(
@@ -1972,6 +1994,10 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
       expectedOutput: _outputCtrl.text.trimRight(),
       algorithmSteps: _lines(_algorithmCtrl),
       pseudocode: _pseudocodeCtrl.text.trim(),
+      checkpoints: [
+        for (final draft in _checkpointDrafts)
+          if (!draft.isBlank) draft.toCheckpoint(),
+      ],
       compilerValidated: _compilerValidated,
       compilerValidatedAt: _compilerValidatedAt,
     );
@@ -2417,6 +2443,19 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
                       const SizedBox(height: 12),
                       const _FormSectionTitle(
                         number: '4',
+                        title: 'Checkpoints',
+                        subtitle:
+                            'Short questions students must answer correctly '
+                            'between sections before finishing the lesson.',
+                      ),
+                      const SizedBox(height: 12),
+                      LessonCheckpointsEditor(
+                        drafts: _checkpointDrafts,
+                        onChanged: () => setState(() {}),
+                      ),
+                      const SizedBox(height: 12),
+                      const _FormSectionTitle(
+                        number: '5',
                         title: 'Review and publish',
                         subtitle:
                             'Set the order and publish only when all requirements pass.',
