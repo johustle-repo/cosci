@@ -132,6 +132,7 @@ CoSci is a role-based, gamified programming learning system for students of the 
 - Separates compilation, runtime, timeout, and logic errors.
 - Shows a detailed error card that names the student's specific mistake (for example *Missing semicolon*, *Undeclared variable 'total'*, *Division by zero*, *Array index out of bounds*, *Null reference*, *Infinite loop*), the error type (syntax, compilation, runtime, or time limit), the line and column, the student's own line of code, what went wrong, how to fix it, and the full compiler or runtime message.
 - Recognizes common g++, javac, Java runtime exception, and Node.js error messages, and explains native C++ crashes from their exit signal.
+- After the code compiles, shows **"What your code did"** (the program's semantics in plain language): a summary of the whole program (variables created, input read, decisions, loops, functions, classes, and output statements), what its output means, and a line-by-line walkthrough such as *line 9: "Repeats the block below: starts with i = 1, keeps going while i is at most n, and after each pass i goes up by 1."* It is rule-based (`lib/services/code_explainer.dart`), so it works offline and describes unrecognized lines generically instead of guessing. It is shown after "Run Code", not after Submit, so hidden test output is never described.
 - Provides reset and copy-output actions.
 - Shows a lesson-related engagement task.
 - Evaluates public and protected test cases.

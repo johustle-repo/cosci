@@ -8,6 +8,7 @@ import 'package:pseudocode_apk/services/lesson_language_policy.dart';
 import 'package:pseudocode_apk/providers/auth_provider.dart';
 import 'package:pseudocode_apk/providers/simulation_provider.dart';
 import 'package:pseudocode_apk/services/compiler_service.dart';
+import 'package:pseudocode_apk/services/code_explainer.dart';
 import 'package:pseudocode_apk/services/error_diagnosis.dart';
 import 'package:pseudocode_apk/services/code_simulation_service.dart';
 import 'package:pseudocode_apk/models/code_simulation_activity.dart';
@@ -1040,6 +1041,14 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
             const SizedBox(height: 14),
             _DiagnosticCard(result: simulationProvider.lastExecutionResult!),
           ],
+          if (simulationProvider.lastExplanation != null) ...[
+            const SizedBox(height: 14),
+            _CodeExplanationCard(
+              explanation: simulationProvider.lastExplanation!,
+              succeeded:
+                  simulationProvider.lastExecutionResult?.succeeded ?? false,
+            ),
+          ],
           if (simulationProvider.caseResults.isNotEmpty) ...[
             const SizedBox(height: 14),
             _TestResultsCard(results: simulationProvider.caseResults),
@@ -1834,6 +1843,165 @@ class _DiagnosticCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "What your code did": the semantics of the student's compiled program in
+/// plain language, as a summary plus a line-by-line walkthrough.
+class _CodeExplanationCard extends StatelessWidget {
+  const _CodeExplanationCard({
+    required this.explanation,
+    required this.succeeded,
+  });
+
+  final CodeExplanation explanation;
+
+  /// The run finished normally, so the output note applies.
+  final bool succeeded;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = explanation.steps;
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFC7D2FE)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.auto_stories_rounded, color: Color(0xFF4338CA)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'What your code did',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1E1B4B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'A plain-language description of the program you compiled.',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              explanation.summary,
+              style: const TextStyle(
+                fontSize: 14.5,
+                height: 1.5,
+                color: Color(0xFF1E293B),
+              ),
+            ),
+            if (succeeded) ...[
+              const SizedBox(height: 10),
+              _DiagnosisSection(
+                icon: Icons.output_rounded,
+                title: 'Result',
+                text: explanation.outputNote,
+              ),
+            ],
+            if (steps.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Theme(
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  initiallyExpanded: steps.length <= 12,
+                  title: Text(
+                    'Line by line (${steps.length} '
+                    '${steps.length == 1 ? 'step' : 'steps'})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      color: Color(0xFF4338CA),
+                    ),
+                  ),
+                  children: [
+                    for (final step in steps) _ExplainedLineTile(step),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExplainedLineTile extends StatelessWidget {
+  const _ExplainedLineTile(this.step);
+
+  final ExplainedLine step;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF2FF),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '${step.line}',
+              semanticsLabel: 'Line ${step.line}',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF4338CA),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  step.code,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12.5,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  step.meaning,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

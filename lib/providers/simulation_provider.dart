@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:pseudocode_apk/models/code_simulation_activity.dart';
+import 'package:pseudocode_apk/services/code_explainer.dart';
 import 'package:pseudocode_apk/services/code_simulation_service.dart';
 import 'package:pseudocode_apk/services/compiler_service.dart';
 import 'package:pseudocode_apk/services/trusted_simulation_evaluator.dart';
@@ -86,6 +87,7 @@ class SimulationProvider extends ChangeNotifier {
   bool _lastSubmissionCorrect = false;
   bool _hasSubmittedActivity = false;
   ExecutionResult? _lastExecutionResult;
+  CodeExplanation? _lastExplanation;
   List<SimulationCaseResult> _caseResults = const [];
   Timer? _draftTimer;
   bool _draftSaved = false;
@@ -107,6 +109,11 @@ class SimulationProvider extends ChangeNotifier {
   bool get lastSubmissionCorrect => _lastSubmissionCorrect;
   bool get hasSubmittedActivity => _hasSubmittedActivity;
   ExecutionResult? get lastExecutionResult => _lastExecutionResult;
+
+  /// Plain-language description of what the last run program did. Set
+  /// after "Run Code" whenever the code compiled; null otherwise (and
+  /// after Submit, so hidden test output is never described).
+  CodeExplanation? get lastExplanation => _lastExplanation;
   List<SimulationCaseResult> get caseResults => _caseResults;
   bool get compilerConfigured => CompilerService.isConfigured;
   bool get draftSaved => _draftSaved;
@@ -287,6 +294,7 @@ int main() {
     _activityFeedback = null;
     _caseResults = const [];
     _lastExecutionResult = null;
+    _lastExplanation = null;
     _draftSaved = false;
     _revealedHintCount = 0;
     _fromLesson = false;
@@ -328,6 +336,7 @@ int main() {
     _lastRunSuccessful = false;
     _caseResults = const [];
     _lastExecutionResult = null;
+    _lastExplanation = null;
     _revealedHintCount = 0;
     _fromLesson = false;
     _lessonPracticeTitle = null;
@@ -365,6 +374,7 @@ int main() {
         ? 'Lesson practice loaded. Press "Run Code" to inspect the result.'
         : 'Lesson practice loaded. Use this input when prompted:\n$stdin';
     _lastExecutionResult = null;
+    _lastExplanation = null;
     _caseResults = const [];
     _lastRunSuccessful = false;
     _fromLesson = true;
@@ -430,10 +440,12 @@ int main() {
     notifyListeners();
 
     final timer = Stopwatch()..start();
+    final runSource = _sampleCode;
+    final runStdin = _selectedActivity?.stdin ?? '';
     final result = await const CompilerService().execute(
       language: _selectedLanguage,
-      sourceCode: _sampleCode,
-      stdin: _selectedActivity?.stdin ?? '',
+      sourceCode: runSource,
+      stdin: runStdin,
     );
     timer.stop();
     final label = switch (result.status) {
@@ -446,6 +458,12 @@ int main() {
     _consoleOutput =
         '> Compiling ${_selectedLanguage.fileName}\n> ${result.message}\n$label: ${result.output}';
     _lastExecutionResult = result;
+    _lastExplanation = explainRun(
+      result: result,
+      language: _selectedLanguage.label,
+      source: runSource,
+      stdin: runStdin,
+    );
     _lastRunSuccessful = result.succeeded;
     _compilerHealth = result.status == ExecutionStatus.serviceError
         ? CompilerHealth.offline
@@ -484,12 +502,14 @@ int main() {
     _activityFeedback = null;
     _caseResults = const [];
     _lastExecutionResult = null;
+    _lastExplanation = null;
     notifyListeners();
   }
 
   void clearConsole() {
     _consoleOutput = 'Console cleared. Run your code when ready.';
     _lastExecutionResult = null;
+    _lastExplanation = null;
     _caseResults = const [];
     notifyListeners();
   }
@@ -528,6 +548,7 @@ int main() {
     }
     _caseResults = results;
     _lastExecutionResult = results.isEmpty ? null : results.last.execution;
+    _lastExplanation = null;
     _lastRunSuccessful =
         results.isNotEmpty &&
         results.every((result) => result.execution.succeeded);
@@ -627,6 +648,35 @@ int main() {
   void dispose() {
     _draftTimer?.cancel();
     super.dispose();
+  }
+
+  /// What the program did, when the code compiled (it ran, even if it then
+  /// crashed or timed out); null for compile and service errors, which the
+  /// error diagnosis already explains.
+  @visibleForTesting
+  static CodeExplanation? explainRun({
+    required ExecutionResult result,
+    required String language,
+    required String source,
+    required String stdin,
+  }) {
+    final compiled = switch (result.status) {
+      ExecutionStatus.passed ||
+      ExecutionStatus.possibleLogicError ||
+      ExecutionStatus.runtimeError => true,
+      // A compile timeout never ran the program.
+      ExecutionStatus.timedOut => !result.message.startsWith(
+        'Compilation timed out',
+      ),
+      ExecutionStatus.syntaxError || ExecutionStatus.serviceError => false,
+    };
+    if (!compiled || source.trim().isEmpty) return null;
+    return CodeExplainer.explain(
+      language: language,
+      source: source,
+      output: result.succeeded ? result.output : '',
+      stdin: stdin,
+    );
   }
 }
 
