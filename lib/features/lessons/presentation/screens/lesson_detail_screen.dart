@@ -428,16 +428,17 @@ class _LessonHeroContent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (lesson.topic.isNotEmpty)
-          Text(
-            lesson.topic.toUpperCase(),
-            style: const TextStyle(
-              color: Color(0xFF93C5FD),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-            ),
+        Text(
+          '${lesson.categoryLabel}  ›  ${lesson.subtopicLabel}'.toUpperCase(),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Color(0xFF93C5FD),
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.4,
           ),
+        ),
         const SizedBox(height: 8),
         Text(
           lesson.title,

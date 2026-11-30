@@ -13,6 +13,7 @@ import 'package:pseudocode_apk/features/admin/providers/admin_lessons_provider.d
 import 'package:pseudocode_apk/features/admin/providers/admin_settings_provider.dart';
 import 'package:pseudocode_apk/providers/simulation_provider.dart';
 import 'package:pseudocode_apk/services/compiler_service.dart';
+import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 // ─── Tokens ───────────────────────────────────────────────────────────────────
 const _navy = Color(0xFF0E3A8A);
@@ -54,7 +55,8 @@ class _AdminLessonsScreenState extends State<AdminLessonsScreen> {
             final matchesSearch =
                 _search.isEmpty ||
                 l.title.toLowerCase().contains(_search.toLowerCase()) ||
-                l.topic.toLowerCase().contains(_search.toLowerCase());
+                l.topic.toLowerCase().contains(_search.toLowerCase()) ||
+                l.categoryLabel.toLowerCase().contains(_search.toLowerCase());
             final matchesLanguage =
                 _languageFilter == 'All' || l.language == _languageFilter;
             final matchesFocus =
@@ -425,7 +427,7 @@ class _RecentDraftCard extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            '${lesson.language} • ${lesson.topic}',
+            '${lesson.language} • ${lesson.categoryLabel} › ${lesson.topic}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: _textSub, fontSize: 12),
@@ -760,7 +762,7 @@ class _SearchBar extends StatelessWidget {
         onChanged: onChanged,
         style: const TextStyle(fontSize: 14),
         decoration: InputDecoration(
-          hintText: 'Search by title or topic…',
+          hintText: 'Search by title, category, or topic…',
           hintStyle: const TextStyle(fontSize: 13, color: _textSub),
           prefixIcon: const Icon(
             Icons.search_rounded,
@@ -1699,6 +1701,7 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleCtrl;
   late final TextEditingController _topicCtrl;
+  late final TextEditingController _categoryCtrl;
   late final TextEditingController _descCtrl;
   late final TextEditingController _orderCtrl;
   late final TextEditingController _minutesCtrl;
@@ -1742,6 +1745,7 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
     final e = widget.existing;
     _titleCtrl = TextEditingController(text: e?.title ?? '');
     _topicCtrl = TextEditingController(text: e?.topic ?? '');
+    _categoryCtrl = TextEditingController(text: e?.category ?? '');
     _descCtrl = TextEditingController(text: e?.description ?? '');
     _orderCtrl = TextEditingController(
       text: e != null ? '${e.sortOrder}' : '0',
@@ -1849,6 +1853,7 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
   void dispose() {
     _titleCtrl.dispose();
     _topicCtrl.dispose();
+    _categoryCtrl.dispose();
     _descCtrl.dispose();
     _orderCtrl.dispose();
     _minutesCtrl.dispose();
@@ -1944,6 +1949,8 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
       topic: _topicCtrl.text.trim().isEmpty
           ? (topics.isNotEmpty ? topics.first : 'General')
           : _topicCtrl.text.trim(),
+      category: _categoryCtrl.text.trim(),
+      unitTitle: widget.existing?.unitTitle ?? '',
       language: _language,
       difficulty: _difficulty,
       description: _descCtrl.text.trim(),
@@ -2023,12 +2030,14 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
                         child: TextFormField(
                           controller: _topicCtrl,
                           decoration: _dec(
-                            'Topic',
+                            'Subtopic',
                             Icons.topic_rounded,
-                            hint: 'e.g. Variables, Loops',
+                            hint: 'e.g. For loops, Arrays of strings',
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      _field(child: _categoryField(context)),
                       const SizedBox(height: 12),
                       AdminAudienceSelector(
                         programs: _audiencePrograms,
@@ -2527,6 +2536,46 @@ class _LessonFormDialogState extends State<_LessonFormDialog> {
   }
 
   Widget _field({required Widget child}) => child;
+
+  /// Category text field with a menu of categories already in use plus the
+  /// standard ones. Blank lets the app group the lesson automatically.
+  Widget _categoryField(BuildContext context) {
+    final used = {
+      for (final lesson in context.read<AdminLessonsProvider>().lessons)
+        if (lesson.category.isNotEmpty) lesson.category,
+    };
+    final suggestions = [
+      ...used,
+      for (final (name, _) in LessonCategories.standard)
+        if (!used.contains(name)) name,
+    ];
+    final automatic = widget.existing?.copyWith(category: '').categoryLabel;
+    return TextFormField(
+      controller: _categoryCtrl,
+      decoration:
+          _dec(
+            'Category',
+            Icons.folder_open_rounded,
+            hint: automatic == null
+                ? 'e.g. Control Structures'
+                : 'Automatic: $automatic',
+          ).copyWith(
+            helperText:
+                'Lessons are grouped by category, then by subtopic. Leave blank '
+                'to use the syllabus unit or a category matched from the topic.',
+            helperMaxLines: 2,
+            suffixIcon: PopupMenuButton<String>(
+              tooltip: 'Choose a category',
+              icon: const Icon(Icons.arrow_drop_down_rounded),
+              onSelected: (value) => setState(() => _categoryCtrl.text = value),
+              itemBuilder: (_) => [
+                for (final name in suggestions)
+                  PopupMenuItem(value: name, child: Text(name)),
+              ],
+            ),
+          ),
+    );
+  }
 
   InputDecoration _dec(String label, IconData icon, {String? hint}) {
     return InputDecoration(

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pseudocode_apk/features/admin/models/content_review.dart';
+import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 export 'package:pseudocode_apk/features/admin/models/content_review.dart';
 
@@ -15,6 +16,8 @@ class AdminLesson {
     required this.isPublished,
     this.createdAt,
     this.updatedAt,
+    this.category = '',
+    this.unitTitle = '',
     this.audiencePrograms = const [],
     this.yearLevels = const [],
     this.estimatedMinutes = 15,
@@ -50,6 +53,13 @@ class AdminLesson {
   final bool isPublished;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// Category the admin set. Empty means it is derived; see
+  /// [categoryLabel].
+  final String category;
+
+  /// Syllabus unit the lesson was generated from (read only here).
+  final String unitTitle;
   final List<String> audiencePrograms;
   final List<String> yearLevels;
   final int estimatedMinutes;
@@ -74,6 +84,14 @@ class AdminLesson {
   final DateTime? reviewedAt;
   final DateTime? submittedForReviewAt;
 
+  /// Category students see this lesson under.
+  String get categoryLabel => LessonCategories.categoryOf(
+    category: category,
+    unitTitle: unitTitle,
+    topic: topic,
+    title: title,
+  );
+
   bool get isApproved => reviewStatus == ContentReviewStatus.approved;
   bool get isPendingReview => reviewStatus == ContentReviewStatus.pending;
   bool get canSubmitForReview =>
@@ -91,6 +109,8 @@ class AdminLesson {
     for (final key in const [
       'isPublished',
       'sortOrder',
+      // Grouping only; it does not change what the instructor approved.
+      'category',
       'reviewStatus',
       'reviewNote',
       'reviewedBy',
@@ -140,6 +160,8 @@ class AdminLesson {
       isPublished: map['isPublished'] as bool? ?? false,
       createdAt: _toDateTime(map['createdAt']),
       updatedAt: _toDateTime(map['updatedAt']),
+      category: (map['category'] as String? ?? '').trim(),
+      unitTitle: (map['unitTitle'] as String? ?? '').trim(),
       audiencePrograms: List<String>.from(
         map['audiencePrograms'] as List? ?? const [],
       ),
@@ -179,6 +201,7 @@ class AdminLesson {
     return {
       'title': title,
       'topic': topic,
+      'category': category,
       'language': language,
       'difficulty': difficulty,
       'description': description,
@@ -220,6 +243,8 @@ class AdminLesson {
     bool? isPublished,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? category,
+    String? unitTitle,
     List<String>? audiencePrograms,
     List<String>? yearLevels,
     int? estimatedMinutes,
@@ -255,6 +280,8 @@ class AdminLesson {
       isPublished: isPublished ?? this.isPublished,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      category: category ?? this.category,
+      unitTitle: unitTitle ?? this.unitTitle,
       audiencePrograms: audiencePrograms ?? this.audiencePrograms,
       yearLevels: yearLevels ?? this.yearLevels,
       estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,

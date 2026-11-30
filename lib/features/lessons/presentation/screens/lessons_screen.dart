@@ -4,6 +4,7 @@ import 'package:pseudocode_apk/app/routes/app_routes.dart';
 import 'package:pseudocode_apk/models/lesson.dart';
 import 'package:pseudocode_apk/providers/lessons_provider.dart';
 import 'package:pseudocode_apk/services/language_tracks.dart';
+import 'package:pseudocode_apk/services/lesson_categories.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart'
     show LanguageTrackHeader;
@@ -107,6 +108,14 @@ class _LanguageLessons extends StatelessWidget {
         .where((l) => provider.isCompleted(l.id))
         .length;
     final next = provider.currentLessonFor(language);
+    final categories = LessonCategories.group<Lesson>(
+      track,
+      categoryOf: (l) => l.categoryLabel,
+      subtopicOf: (l) => l.subtopicLabel,
+    );
+    // Open the category holding the lesson to study next; when the track is
+    // finished, open the first one.
+    final openCategoryLesson = next ?? (track.isEmpty ? null : track.first);
 
     return ListView(
       children: [
@@ -145,17 +154,234 @@ class _LanguageLessons extends StatelessWidget {
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Center(child: Text('No lessons for this language yet.')),
           ),
-        for (final lesson in track)
+        if (categories.isNotEmpty) ...[
+          Text(
+            '${categories.length} '
+            '${categories.length == 1 ? 'category' : 'categories'}'
+            ' · tap a category to see its subtopics',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: const Color(0xFF64748B),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        for (final (index, category) in categories.indexed)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _LessonCard(
-              lesson: lesson,
-              completed: provider.isCompleted(lesson.id),
-              locked: !provider.isUnlocked(lesson.id),
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _CategorySection(
+              // Keyed by language too, so switching language resets which
+              // sections are open.
+              key: PageStorageKey('lesson-category-$language-${category.name}'),
+              number: index + 1,
+              category: category,
+              provider: provider,
+              initiallyExpanded: category.items.contains(openCategoryLesson),
               blockerTitle: next?.title,
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One lesson category: a header with its progress, then each subtopic with
+/// the lessons that cover it.
+class _CategorySection extends StatelessWidget {
+  const _CategorySection({
+    super.key,
+    required this.number,
+    required this.category,
+    required this.provider,
+    required this.initiallyExpanded,
+    this.blockerTitle,
+  });
+
+  final int number;
+  final CategoryGroup<Lesson> category;
+  final LessonsProvider provider;
+  final bool initiallyExpanded;
+  final String? blockerTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final lessons = category.items;
+    final done = lessons.where((l) => provider.isCompleted(l.id)).length;
+    final allDone = lessons.isNotEmpty && done == lessons.length;
+    final allLocked = lessons.every((l) => !provider.isUnlocked(l.id));
+    final subtopicCount = category.subtopics.length;
+    final theme = Theme.of(context);
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFDCE7F7)),
+      ),
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          maintainState: true,
+          tilePadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              color: allDone
+                  ? const Color(0xFFD1FAE5)
+                  : allLocked
+                  ? const Color(0xFFF1F5F9)
+                  : const Color(0xFFEAF3FF),
+            ),
+            child: allDone
+                ? const Icon(
+                    Icons.check_rounded,
+                    color: Color(0xFF047857),
+                    semanticLabel: 'Category completed',
+                  )
+                : allLocked
+                ? const Icon(
+                    Icons.lock_rounded,
+                    color: Color(0xFF64748B),
+                    semanticLabel: 'Category locked',
+                  )
+                : Text(
+                    '$number',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: Color(0xFF123D9B),
+                    ),
+                  ),
+          ),
+          title: Text(
+            category.name,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$subtopicCount ${subtopicCount == 1 ? 'subtopic' : 'subtopics'}'
+                  ' · $done/${lessons.length} lessons completed',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF475569),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: lessons.isEmpty ? 0 : done / lessons.length,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    color: allDone
+                        ? const Color(0xFF059669)
+                        : const Color(0xFF2563EB),
+                    semanticsLabel: '${category.name} progress',
+                    semanticsValue: '$done of ${lessons.length} lessons',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          children: [
+            for (final (index, subtopic) in category.subtopics.indexed) ...[
+              _SubtopicHeader(
+                label: '$number.${index + 1}',
+                name: subtopic.name,
+                done: subtopic.items
+                    .where((l) => provider.isCompleted(l.id))
+                    .length,
+                total: subtopic.items.length,
+              ),
+              for (final lesson in subtopic.items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10, left: 8),
+                  child: _LessonCard(
+                    lesson: lesson,
+                    completed: provider.isCompleted(lesson.id),
+                    locked: !provider.isUnlocked(lesson.id),
+                    blockerTitle: blockerTitle,
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubtopicHeader extends StatelessWidget {
+  const _SubtopicHeader({
+    required this.label,
+    required this.name,
+    required this.done,
+    required this.total,
+  });
+
+  /// Outline number, e.g. "2.1" for the first subtopic of category 2.
+  final String label;
+  final String name;
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+      child: Semantics(
+        header: true,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFF123D9B),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ),
+            Text(
+              '$done/$total',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -454,7 +680,7 @@ class _RecommendationPanel extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                '${lesson.language} • ${lesson.difficulty} • ${lesson.errorFocus} focus',
+                '${lesson.categoryLabel} › ${lesson.subtopicLabel} • ${lesson.difficulty}',
               ),
               trailing: const Icon(Icons.arrow_forward_rounded),
               onTap: () => Navigator.pushNamed(

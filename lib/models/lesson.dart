@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 class Lesson {
   const Lesson({
@@ -10,6 +11,8 @@ class Lesson {
     required this.sortOrder,
     this.isPublished = true,
     this.topic = '',
+    this.category = '',
+    this.unitTitle = '',
     this.difficulty = 'Easy',
     this.learningObjective = '',
     this.overview = '',
@@ -37,6 +40,13 @@ class Lesson {
   final int sortOrder;
   final bool isPublished;
   final String topic;
+
+  /// Category set by the admin. Empty means "derive it"; see
+  /// [LessonContent.categoryLabel].
+  final String category;
+
+  /// Title of the syllabus unit the lesson was generated from, if any.
+  final String unitTitle;
   final String difficulty;
   final String learningObjective;
 
@@ -71,6 +81,8 @@ class Lesson {
       sortOrder: _readInt(map['sortOrder']) ?? 0,
       isPublished: map['isPublished'] as bool? ?? true,
       topic: _readString(map['topic']),
+      category: _readString(map['category']),
+      unitTitle: _readString(map['unitTitle']),
       difficulty: _readString(map['difficulty'], fallback: 'Easy'),
       learningObjective: _readObjectiveText(map['learningObjective']),
       overview: _readString(map['overview']),
@@ -93,6 +105,18 @@ class Lesson {
 }
 
 extension LessonContent on Lesson {
+  /// The category this lesson is listed under.
+  String get categoryLabel => LessonCategories.categoryOf(
+    category: category,
+    unitTitle: unitTitle,
+    topic: topic,
+    title: title,
+  );
+
+  /// The subtopic this lesson covers inside its category.
+  String get subtopicLabel =>
+      LessonCategories.subtopicOf(topic: topic, title: title);
+
   /// Text for the "Lesson Overview" section.
   String get overviewText =>
       overview.trim().isNotEmpty ? overview.trim() : description;
