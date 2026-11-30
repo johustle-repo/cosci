@@ -9,6 +9,7 @@ import 'package:pseudocode_apk/providers/auth_provider.dart';
 import 'package:pseudocode_apk/providers/simulation_provider.dart';
 import 'package:pseudocode_apk/services/compiler_service.dart';
 import 'package:pseudocode_apk/services/code_explainer.dart';
+import 'package:pseudocode_apk/shared/widgets/category_outline.dart';
 import 'package:pseudocode_apk/services/error_diagnosis.dart';
 import 'package:pseudocode_apk/services/code_simulation_service.dart';
 import 'package:pseudocode_apk/models/code_simulation_activity.dart';
@@ -186,6 +187,17 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
     }
   }
 
+  /// Opens [activity] in the editor, restoring the student's saved draft.
+  Future<void> _chooseTask(CodeSimulationActivity activity) async {
+    final provider = context.read<SimulationProvider>();
+    if (provider.selectedActivity?.id == activity.id) return;
+    provider.selectActivity(activity);
+    await provider.restoreDraft();
+    if (!mounted) return;
+    _controller.text = provider.sampleCode;
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final simulationProvider = context.watch<SimulationProvider>();
@@ -208,6 +220,15 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
             .length,
     };
     final lineCount = _controller.text.split('\n').length.clamp(1, 999);
+    final passedTitles = {
+      for (final attempt in simulationProvider.attemptHistory)
+        if (attempt.passed) attempt.title,
+    };
+    final taskCategories = LessonCategories.group<CodeSimulationActivity>(
+      visibleActivities,
+      categoryOf: (a) => a.categoryLabel,
+      subtopicOf: (a) => a.subtopicLabel,
+    );
 
     final content = Padding(
       padding: AppScaffold.pagePadding(context),
@@ -467,128 +488,161 @@ class _CodeSimulationScreenState extends State<CodeSimulationScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue:
-                          visibleActivities.any(
-                            (activity) => activity.id == selectedActivity?.id,
-                          )
-                          ? selectedActivity?.id
-                          : null,
-                      isExpanded: true,
-                      dropdownColor: Colors.white,
-                      focusColor: Colors.transparent,
-                      menuMaxHeight: 280,
-                      itemHeight: null,
-                      borderRadius: BorderRadius.circular(16),
-                      selectedItemBuilder: (context) {
-                        return visibleActivities.map((activity) {
-                          return Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              _taskDisplayTitle(activity),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF0F172A),
-                                fontWeight: FontWeight.w600,
+                    if (_pickedLanguage != null) ...[
+                      if (visibleActivities.isEmpty)
+                        const Text('No tasks match this difficulty yet.')
+                      else ...[
+                        CategoryOverviewCard(
+                          language: _pickedLanguage!,
+                          noun: OutlineNoun.task,
+                          sequential: false,
+                          completed: visibleActivities
+                              .where((a) => passedTitles.contains(a.title))
+                              .length,
+                          total: visibleActivities.length,
+                          categoryCount: taskCategories.length,
+                          subtopicCount: taskCategories.fold(
+                            0,
+                            (sum, c) => sum + c.subtopics.length,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        CategoryOutline<CodeSimulationActivity>(
+                          categories: taskCategories,
+                          noun: OutlineNoun.task,
+                          storageKey: 'tasks-$_pickedLanguage-$_taskDifficulty',
+                          isDone: (a) => passedTitles.contains(a.title),
+                          isExpanded: (category) => selectedActivity == null
+                              ? category == taskCategories.first
+                              : category.items.any(
+                                  (a) => a.id == selectedActivity.id,
+                                ),
+                          itemBuilder: (context, activity) => _TaskTile(
+                            title: _taskDisplayTitle(activity),
+                            activity: activity,
+                            selected: activity.id == selectedActivity?.id,
+                            passed: passedTitles.contains(activity.title),
+                            onTap: () => _chooseTask(activity),
+                          ),
+                        ),
+                      ],
+                    ] else
+                      DropdownButtonFormField<String>(
+                        initialValue:
+                            visibleActivities.any(
+                              (activity) => activity.id == selectedActivity?.id,
+                            )
+                            ? selectedActivity?.id
+                            : null,
+                        isExpanded: true,
+                        dropdownColor: Colors.white,
+                        focusColor: Colors.transparent,
+                        menuMaxHeight: 280,
+                        itemHeight: null,
+                        borderRadius: BorderRadius.circular(16),
+                        selectedItemBuilder: (context) {
+                          return visibleActivities.map((activity) {
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _taskDisplayTitle(activity),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                          }).toList();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Choose a task',
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(),
+                        ),
+                        items: visibleActivities.map((activity) {
+                          final isSelected =
+                              activity.id == selectedActivity?.id;
+                          return DropdownMenuItem<String>(
+                            value: activity.id,
+                            child: Container(
+                              width: double.infinity,
+                              constraints: const BoxConstraints(minHeight: 62),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? const Color(0xFFEAF2FF)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? const Color(0xFFD6E6FF)
+                                          : const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(
+                                      isSelected
+                                          ? Icons.check_rounded
+                                          : Icons.code_rounded,
+                                      size: 18,
+                                      color: const Color(0xFF1746A2),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 11),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _taskDisplayTitle(activity),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF0F172A),
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${activity.language} • ${activity.difficulty} • ${activity.xpReward} XP',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF64748B),
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           );
-                        }).toList();
-                      },
-                      decoration: const InputDecoration(
-                        labelText: 'Choose a task',
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(),
+                        }).toList(),
+                        onChanged: (id) async {
+                          final matches = simulationProvider.activities.where(
+                            (item) => item.id == id,
+                          );
+                          if (matches.isEmpty) return;
+                          await _chooseTask(matches.first);
+                        },
                       ),
-                      items: visibleActivities.map((activity) {
-                        final isSelected = activity.id == selectedActivity?.id;
-                        return DropdownMenuItem<String>(
-                          value: activity.id,
-                          child: Container(
-                            width: double.infinity,
-                            constraints: const BoxConstraints(minHeight: 62),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? const Color(0xFFEAF2FF)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? const Color(0xFFD6E6FF)
-                                        : const Color(0xFFF1F5F9),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    isSelected
-                                        ? Icons.check_rounded
-                                        : Icons.code_rounded,
-                                    size: 18,
-                                    color: const Color(0xFF1746A2),
-                                  ),
-                                ),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _taskDisplayTitle(activity),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF0F172A),
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${activity.language} • ${activity.difficulty} • ${activity.xpReward} XP',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF64748B),
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (id) async {
-                        final provider = context.read<SimulationProvider>();
-                        final matches = simulationProvider.activities.where(
-                          (item) => item.id == id,
-                        );
-                        final activity = matches.isEmpty ? null : matches.first;
-                        if (activity == null) {
-                          return;
-                        }
-                        provider.selectActivity(activity);
-                        await provider.restoreDraft();
-                        if (!mounted) return;
-                        _controller.text = provider.sampleCode;
-                        setState(() {});
-                      },
-                    ),
                   ],
                 ],
               ),
@@ -1414,6 +1468,133 @@ class _AttemptHistoryCard extends StatelessWidget {
                   ),
                 ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A selectable coding task inside its subtopic.
+class _TaskTile extends StatelessWidget {
+  const _TaskTile({
+    required this.title,
+    required this.activity,
+    required this.selected,
+    required this.passed,
+    required this.onTap,
+  });
+
+  final String title;
+  final CodeSimulationActivity activity;
+  final bool selected;
+  final bool passed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const blue = Color(0xFF1D4ED8);
+    return Material(
+      color: selected
+          ? const Color(0xFFEFF6FF)
+          : outlineItemColor(done: passed),
+      shape: selected
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: blue, width: 1.5),
+            )
+          : outlineItemShape(done: passed),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(11),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF123D9B), Color(0xFF56C4FF)],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.terminal_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (passed) ...[
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: Color(0xFF059669),
+                            semanticLabel: 'Passed task',
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${activity.difficulty} • ${activity.xpReward} XP',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              selected
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: blue,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'In editor',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  : const Text(
+                      'Open',
+                      style: TextStyle(
+                        color: blue,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 class Quiz {
   const Quiz({
@@ -19,6 +20,8 @@ class Quiz {
     this.shuffleQuestions = true,
     this.lessonId,
     this.createdAt,
+    this.category = '',
+    this.unitTitle = '',
   });
 
   final String id;
@@ -40,7 +43,26 @@ class Quiz {
   /// Lesson this quiz assesses, when the admin linked one. Used to place the
   /// quiz right after its lesson in the learning path.
   final String? lessonId;
+
+  /// Category set by the admin; empty means derived (see [categoryLabel]).
+  final String category;
+
+  /// Title of the syllabus unit the item was generated from, if any.
+  final String unitTitle;
   final DateTime? createdAt;
+
+  /// Category this item is listed under (admin category, else syllabus
+  /// unit, else matched from its topic or title).
+  String get categoryLabel => LessonCategories.categoryOf(
+    category: category,
+    unitTitle: unitTitle,
+    topic: topic,
+    title: title,
+  );
+
+  /// Subtopic this item covers inside its category.
+  String get subtopicLabel =>
+      LessonCategories.subtopicOf(topic: topic, title: title);
 
   factory Quiz.fromMap(
     String id,
@@ -53,6 +75,8 @@ class Quiz {
 
     return Quiz(
       id: id,
+      category: _readString(map['category']),
+      unitTitle: _readString(map['unitTitle']),
       title: _readString(map['title'], fallback: 'Untitled quiz'),
       description: description.isNotEmpty
           ? description

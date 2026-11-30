@@ -1,3 +1,5 @@
+import 'package:pseudocode_apk/services/lesson_categories.dart';
+
 class CodeSimulationActivity {
   const CodeSimulationActivity({
     required this.id,
@@ -21,6 +23,8 @@ class CodeSimulationActivity {
     this.errorFocus = 'Logic',
     this.executionSteps = const [],
     this.version = 1,
+    this.category = '',
+    this.unitTitle = '',
   });
 
   final String id;
@@ -45,6 +49,12 @@ class CodeSimulationActivity {
   final List<ActivityExecutionStep> executionSteps;
   final int version;
 
+  /// Category set by the admin; empty means derived (see [categoryLabel]).
+  final String category;
+
+  /// Title of the syllabus unit the item was generated from, if any.
+  final String unitTitle;
+
   List<SimulationTestCase> get effectiveTestCases => testCases.isNotEmpty
       ? testCases
       : [
@@ -55,11 +65,26 @@ class CodeSimulationActivity {
           ),
         ];
 
+  /// Category this item is listed under (admin category, else syllabus
+  /// unit, else matched from its topic or title).
+  String get categoryLabel => LessonCategories.categoryOf(
+    category: category,
+    unitTitle: unitTitle,
+    topic: topic,
+    title: title,
+  );
+
+  /// Subtopic this item covers inside its category.
+  String get subtopicLabel =>
+      LessonCategories.subtopicOf(topic: topic, title: title);
+
   factory CodeSimulationActivity.fromMap(String id, Map<String, dynamic> map) {
     final title = _readString(map['title'], fallback: 'Code Simulation Task');
     final topic = _readString(map['topic']);
     return CodeSimulationActivity(
       id: id,
+      category: _readString(map['category']),
+      unitTitle: _readString(map['unitTitle']),
       title: title,
       topic: topic,
       language: _readString(map['language'], fallback: 'C++'),

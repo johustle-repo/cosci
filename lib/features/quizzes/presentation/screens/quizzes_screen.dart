@@ -7,8 +7,7 @@ import 'package:pseudocode_apk/services/language_tracks.dart';
 import 'package:pseudocode_apk/shared/widgets/app_scaffold.dart';
 import 'package:pseudocode_apk/shared/widgets/content_state_card.dart';
 import 'package:pseudocode_apk/shared/widgets/info_chip.dart';
-import 'package:pseudocode_apk/shared/widgets/language_filter_bar.dart'
-    show LanguageTrackHeader;
+import 'package:pseudocode_apk/shared/widgets/category_outline.dart';
 import 'package:pseudocode_apk/shared/widgets/language_picker.dart';
 import 'package:pseudocode_apk/shared/widgets/sequential_rationale.dart';
 
@@ -50,6 +49,12 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           (quiz) => LanguageTracks.normalize(quiz.language) == language,
         ),
     ];
+
+    final categories = LessonCategories.group<Quiz>(
+      quizzes,
+      categoryOf: (quiz) => quiz.categoryLabel,
+      subtopicOf: (quiz) => quiz.subtopicLabel,
+    );
 
     final content = Padding(
       padding: AppScaffold.pagePadding(context),
@@ -93,8 +98,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 selectOnlyLanguage(context, language);
               },
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          : ListView(
               children: [
                 Text(
                   'Quizzes',
@@ -106,7 +110,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 12),
-                const SequentialRationaleButton(contentLabel: 'quizzes'),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: SequentialRationaleButton(contentLabel: 'quizzes'),
+                ),
                 const SizedBox(height: 12),
                 LanguageChangeBar(
                   language: _language!,
@@ -117,238 +124,30 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
                     child: Text('No quizzes for this language yet.'),
+                  )
+                else ...[
+                  CategoryOverviewCard(
+                    language: _language!,
+                    noun: OutlineNoun.quiz,
+                    completed: quizzes.where(quizzesProvider.isFinished).length,
+                    total: quizzes.length,
+                    categoryCount: categories.length,
+                    subtopicCount: categories.fold(
+                      0,
+                      (sum, c) => sum + c.subtopics.length,
+                    ),
                   ),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: quizzes.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final quiz = quizzes[index];
-                      final attempts = quizzesProvider.attemptsFor(quiz.id);
-                      final latest = attempts.isEmpty ? null : attempts.first;
-                      final bestScore = attempts.isEmpty
-                          ? null
-                          : attempts
-                                .map((attempt) => attempt.scorePercent)
-                                .reduce(
-                                  (first, second) =>
-                                      first > second ? first : second,
-                                );
-                      final attemptsRemaining =
-                          (quiz.attemptLimit - attempts.length).clamp(
-                            0,
-                            quiz.attemptLimit,
-                          );
-                      final locked = !quizzesProvider.isUnlocked(quiz.id);
-                      final blocker = quizzesProvider.currentQuizFor(
-                        quiz.language,
-                      );
-                      final track = LanguageTracks.normalize(quiz.language);
-                      final startsTrack =
-                          index == 0 ||
-                          LanguageTracks.normalize(
-                                quizzes[index - 1].language,
-                              ) !=
-                              track;
-                      final trackQuizzes = startsTrack
-                          ? quizzesProvider.quizzes
-                                .where(
-                                  (q) =>
-                                      LanguageTracks.normalize(q.language) ==
-                                      track,
-                                )
-                                .toList()
-                          : const <Quiz>[];
-                      final card = Opacity(
-                        opacity: locked ? 0.55 : 1,
-                        child: Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 56,
-                                      height: 56,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(18),
-                                        gradient: const LinearGradient(
-                                          colors: [
-                                            Color(0xFF123D9B),
-                                            Color(0xFF56C4FF),
-                                          ],
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        locked
-                                            ? Icons.lock_rounded
-                                            : Icons.quiz_rounded,
-                                        color: Colors.white,
-                                        semanticLabel: locked
-                                            ? 'Locked quiz'
-                                            : null,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            quiz.title,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 8,
-                                            children: [
-                                              InfoChip(
-                                                label:
-                                                    '${quiz.totalItems} items',
-                                              ),
-                                              InfoChip(label: quiz.language),
-                                              InfoChip(label: quiz.difficulty),
-                                              if (quiz.topic.isNotEmpty)
-                                                InfoChip(label: quiz.topic),
-                                              InfoChip(
-                                                label: '${quiz.xpReward} XP',
-                                                backgroundColor: const Color(
-                                                  0xFFFFF7ED,
-                                                ),
-                                                foregroundColor: const Color(
-                                                  0xFFC2410C,
-                                                ),
-                                              ),
-                                              InfoChip(
-                                                label:
-                                                    'Pass ${quiz.passingScore}%',
-                                                backgroundColor: const Color(
-                                                  0xFFE8F7EE,
-                                                ),
-                                                foregroundColor: const Color(
-                                                  0xFF15803D,
-                                                ),
-                                              ),
-                                              if (latest != null)
-                                                InfoChip(
-                                                  label: latest.passed
-                                                      ? 'Taken · Passed'
-                                                      : 'Taken · Needs retry',
-                                                  backgroundColor: latest.passed
-                                                      ? const Color(0xFFE8F7EE)
-                                                      : const Color(0xFFFFF3E6),
-                                                  foregroundColor: latest.passed
-                                                      ? const Color(0xFF15803D)
-                                                      : const Color(0xFFB45309),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  quiz.description,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                                if (latest != null) ...[
-                                  const SizedBox(height: 14),
-                                  _TakenQuizSummary(
-                                    latestScore: latest.scorePercent,
-                                    bestScore: bestScore!,
-                                    passed: latest.passed,
-                                    attemptsUsed: attempts.length,
-                                    attemptLimit: quiz.attemptLimit,
-                                  ),
-                                ],
-                                const SizedBox(height: 16),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: locked
-                                        ? () {
-                                            final messenger =
-                                                ScaffoldMessenger.of(context);
-                                            messenger.clearSnackBars();
-                                            messenger.showSnackBar(
-                                              SnackBar(
-                                                behavior:
-                                                    SnackBarBehavior.floating,
-                                                content: Text(
-                                                  blocker == null
-                                                      ? 'Finish the current quiz to unlock this one.'
-                                                      : 'Pass "${blocker.title}" first to unlock this quiz.',
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        : () {
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute<void>(
-                                                builder: (_) =>
-                                                    QuizPlayerScreen(
-                                                      quiz: quiz,
-                                                    ),
-                                              ),
-                                            );
-                                          },
-                                    icon: Icon(
-                                      locked
-                                          ? Icons.lock_rounded
-                                          : latest == null
-                                          ? Icons.play_circle_rounded
-                                          : attemptsRemaining > 0
-                                          ? Icons.replay_rounded
-                                          : Icons.visibility_rounded,
-                                    ),
-                                    label: Text(
-                                      locked
-                                          ? 'Locked · pass the previous ${quiz.language} quiz'
-                                          : latest == null
-                                          ? 'Start Quiz'
-                                          : attemptsRemaining > 0
-                                          ? 'Retake Quiz · $attemptsRemaining remaining'
-                                          : 'View Score · No attempts remaining',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                      if (!startsTrack) return card;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (index > 0) const SizedBox(height: 8),
-                          LanguageTrackHeader(
-                            language: track,
-                            completed: trackQuizzes
-                                .where(quizzesProvider.isFinished)
-                                .length,
-                            total: trackQuizzes.length,
-                            unitLabel: 'quizzes finished',
-                          ),
-                          card,
-                        ],
-                      );
-                    },
+                  const SizedBox(height: 18),
+                  CategoryOutline<Quiz>(
+                    categories: categories,
+                    noun: OutlineNoun.quiz,
+                    storageKey: 'quizzes-$_language',
+                    isDone: quizzesProvider.isFinished,
+                    isLocked: (quiz) => !quizzesProvider.isUnlocked(quiz.id),
+                    itemBuilder: (context, quiz) =>
+                        _quizCard(context, quizzesProvider, quiz),
                   ),
-                ),
+                ],
               ],
             ),
     );
@@ -364,6 +163,173 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     }
 
     return AppScaffold(title: 'Quizzes', body: scoped, maxContentWidth: 1280);
+  }
+
+  /// One quiz inside its subtopic: score state, attempts, and start button.
+  Widget _quizCard(
+    BuildContext context,
+    QuizzesProvider quizzesProvider,
+    Quiz quiz,
+  ) {
+    final finished = quizzesProvider.isFinished(quiz);
+    final attempts = quizzesProvider.attemptsFor(quiz.id);
+    final latest = attempts.isEmpty ? null : attempts.first;
+    final bestScore = attempts.isEmpty
+        ? null
+        : attempts
+              .map((attempt) => attempt.scorePercent)
+              .reduce((first, second) => first > second ? first : second);
+    final attemptsRemaining = (quiz.attemptLimit - attempts.length).clamp(
+      0,
+      quiz.attemptLimit,
+    );
+    final locked = !quizzesProvider.isUnlocked(quiz.id);
+    final blocker = quizzesProvider.currentQuizFor(quiz.language);
+    return Opacity(
+      opacity: locked ? 0.55 : 1,
+      child: Card(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: outlineItemColor(done: finished),
+        shape: outlineItemShape(done: finished),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF123D9B), Color(0xFF56C4FF)],
+                      ),
+                    ),
+                    child: Icon(
+                      locked ? Icons.lock_rounded : Icons.quiz_rounded,
+                      color: Colors.white,
+                      semanticLabel: locked ? 'Locked quiz' : null,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          quiz.title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            InfoChip(label: '${quiz.totalItems} items'),
+                            InfoChip(label: quiz.language),
+                            InfoChip(label: quiz.difficulty),
+                            if (quiz.topic.isNotEmpty)
+                              InfoChip(label: quiz.topic),
+                            InfoChip(
+                              label: '${quiz.xpReward} XP',
+                              backgroundColor: const Color(0xFFFFF7ED),
+                              foregroundColor: const Color(0xFFC2410C),
+                            ),
+                            InfoChip(
+                              label: 'Pass ${quiz.passingScore}%',
+                              backgroundColor: const Color(0xFFE8F7EE),
+                              foregroundColor: const Color(0xFF15803D),
+                            ),
+                            if (latest != null)
+                              InfoChip(
+                                label: latest.passed
+                                    ? 'Taken · Passed'
+                                    : 'Taken · Needs retry',
+                                backgroundColor: latest.passed
+                                    ? const Color(0xFFE8F7EE)
+                                    : const Color(0xFFFFF3E6),
+                                foregroundColor: latest.passed
+                                    ? const Color(0xFF15803D)
+                                    : const Color(0xFFB45309),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                quiz.description,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              if (latest != null) ...[
+                const SizedBox(height: 14),
+                _TakenQuizSummary(
+                  latestScore: latest.scorePercent,
+                  bestScore: bestScore!,
+                  passed: latest.passed,
+                  attemptsUsed: attempts.length,
+                  attemptLimit: quiz.attemptLimit,
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: locked
+                      ? () {
+                          final messenger = ScaffoldMessenger.of(context);
+                          messenger.clearSnackBars();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              content: Text(
+                                blocker == null
+                                    ? 'Finish the current quiz to unlock this one.'
+                                    : 'Pass "${blocker.title}" first to unlock this quiz.',
+                              ),
+                            ),
+                          );
+                        }
+                      : () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => QuizPlayerScreen(quiz: quiz),
+                            ),
+                          );
+                        },
+                  icon: Icon(
+                    locked
+                        ? Icons.lock_rounded
+                        : latest == null
+                        ? Icons.play_circle_rounded
+                        : attemptsRemaining > 0
+                        ? Icons.replay_rounded
+                        : Icons.visibility_rounded,
+                  ),
+                  label: Text(
+                    locked
+                        ? 'Locked · pass the previous ${quiz.language} quiz'
+                        : latest == null
+                        ? 'Start Quiz'
+                        : attemptsRemaining > 0
+                        ? 'Retake Quiz · $attemptsRemaining remaining'
+                        : 'View Score · No attempts remaining',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

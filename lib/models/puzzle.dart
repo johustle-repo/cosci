@@ -1,3 +1,5 @@
+import 'package:pseudocode_apk/services/lesson_categories.dart';
+
 enum PuzzleType { codeFlow, outputPrediction, debugBug }
 
 extension PuzzleTypeX on PuzzleType {
@@ -183,6 +185,9 @@ class Puzzle {
     this.codeFlowData,
     this.outputPredictionData,
     this.debugBugData,
+    this.topic = '',
+    this.category = '',
+    this.unitTitle = '',
   });
 
   final String id;
@@ -191,15 +196,41 @@ class Puzzle {
   final String difficulty;
   final String language;
   final PuzzleType type;
+
+  /// Programming topic the puzzle practises, if set.
+  final String topic;
+
+  /// Category set by the admin; empty means derived (see [categoryLabel]).
+  final String category;
+
+  /// Title of the syllabus unit the item was generated from, if any.
+  final String unitTitle;
+
   final int xpReward;
   final CodeFlowPuzzleData? codeFlowData;
   final OutputPredictionPuzzleData? outputPredictionData;
   final DebugBugPuzzleData? debugBugData;
 
+  /// Category this item is listed under (admin category, else syllabus
+  /// unit, else matched from its topic or title).
+  String get categoryLabel => LessonCategories.categoryOf(
+    category: category,
+    unitTitle: unitTitle,
+    topic: topic,
+    title: title,
+  );
+
+  /// Subtopic this item covers inside its category.
+  String get subtopicLabel =>
+      LessonCategories.subtopicOf(topic: topic, title: title);
+
   factory Puzzle.fromMap(String id, Map<String, dynamic> map) {
     final type = PuzzleTypeX.fromFirestore(map['type'] as String?);
     return Puzzle(
       id: id,
+      topic: _readString(map['topic']),
+      category: _readString(map['category']),
+      unitTitle: _readString(map['unitTitle']),
       title: _readString(map['title'], fallback: 'Puzzle'),
       description: _readString(
         map['description'],

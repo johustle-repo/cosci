@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pseudocode_apk/features/admin/models/admin_lesson.dart';
+import 'package:pseudocode_apk/models/code_simulation_activity.dart';
 import 'package:pseudocode_apk/models/lesson.dart';
+import 'package:pseudocode_apk/models/puzzle.dart';
+import 'package:pseudocode_apk/models/quiz.dart';
 import 'package:pseudocode_apk/services/lesson_categories.dart';
 
 Lesson lesson(
@@ -123,6 +126,34 @@ void main() {
       expect(groups, hasLength(1));
       expect(groups.single.subtopics, hasLength(1));
       expect(groups.single.subtopics.single.items, hasLength(2));
+    });
+  });
+
+  group('quizzes, puzzles, and tasks', () {
+    test('read their category from Firestore like lessons do', () {
+      final quiz = Quiz.fromMap('q', {
+        'title': 'Loops Quiz',
+        'topic': 'For loops',
+        'unitTitle': 'Unit 3: Repetition',
+      });
+      expect(quiz.categoryLabel, 'Unit 3: Repetition');
+      expect(quiz.subtopicLabel, 'For loops');
+
+      final puzzle = Puzzle.fromMap('p', {
+        'title': 'Fix the loop',
+        'topic': 'While loops',
+        'type': 'debugBug',
+      });
+      expect(puzzle.categoryLabel, 'Loops');
+      expect(puzzle.subtopicLabel, 'While loops');
+
+      final task = CodeSimulationActivity.fromMap('t', {
+        'title': 'Sum an array',
+        'topic': 'Arrays',
+        'category': 'Data Handling',
+      });
+      expect(task.categoryLabel, 'Data Handling');
+      expect(task.subtopicLabel, 'Arrays');
     });
   });
 
